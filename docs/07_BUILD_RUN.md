@@ -24,6 +24,26 @@ cargo run -p apkdiff-cli -- env
 
 `apkdiff-cli env`는 workspace, `smali_tools/` 경로, 주요 도구 감지 상태를 JSON으로 출력한다.
 
+## 디컴파일 CLI
+
+명령 실행 계획만 확인:
+
+```powershell
+cargo run -p apkdiff-cli -- decompile --input path\left.apk --output .apkdiff\left --mode full --tool apktool --force --dry-run
+```
+
+실제 실행:
+
+```powershell
+cargo run -p apkdiff-cli -- decompile --input path\left.apk --output .apkdiff\left --mode full --tool apktool --force
+```
+
+빠른 smali-only 모드:
+
+```powershell
+cargo run -p apkdiff-cli -- decompile --input path\left.apk --output .apkdiff\left-smali --mode fast-smali --force --no-debug-info
+```
+
 ## GUI 개발 실행
 
 ```powershell

@@ -14,3 +14,10 @@
 - core의 환경/도구 감지 API를 CLI와 GUI에서 함께 호출하는 구조를 만들었다.
 - `cargo test`, `cargo run -p apkdiff-cli -- env`, `cargo fmt --all -- --check`, `npm run build`로 기반 scaffold를 검증했다.
 - `cargo clippy --all-targets -- -D warnings`, `npm run typecheck`, `npm run tauri:build -- --debug` 검증을 추가로 수행했다.
+- Milestone 2 구현 전에 디컴파일 오케스트레이션의 옵션, command mapping, 결과, progress event, 실패 힌트 모델을 문서화했다.
+- `apktool`, `apkeditor`, `baksmali` command plan과 실행 wrapper를 core에 구현했다.
+- CLI `decompile` 명령을 추가하고 dry-run/실행 JSON 출력을 지원했다.
+- Tauri backend에 `decompile_plan`, `run_decompile` command를 추가했다.
+- invalid APK 실행으로 실패 로그, exit code, failure hint 수집 경로를 검증했다.
+- 더미 APK zip으로 fast smali-only dry-run에서 `classes.dex`, `classes2.dex` command 생성 경로를 검증했다.
+- Milestone 2 완료 검토 문서를 작성했다.

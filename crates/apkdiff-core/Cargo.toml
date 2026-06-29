@@ -5,4 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
 serde.workspace = true
+dunce = "1.0.5"
+zip = { version = "9.0.0-pre2", default-features = false, features = ["deflate"] }

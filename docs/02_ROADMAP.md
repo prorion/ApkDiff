@@ -46,15 +46,15 @@
 
 작업:
 
-- [ ] `smali_tools/` 도구 감지
-- [ ] `apktool` 전체 디컴파일 wrapper 구현
-- [ ] `apkeditor` 전체 디컴파일 wrapper 구현
-- [ ] `baksmali` 기반 빠른 smali-only 모드 구현
-- [ ] 디컴파일 output 정규화
-- [ ] GUI 표시용 log/error 수집
-- [ ] long-running decompile 작업 취소 지원
-- [ ] decompile progress event model 정의
-- [ ] tool별 실패 원인과 복구 힌트 정리
+- [x] `smali_tools/` 도구 감지
+- [x] `apktool` 전체 디컴파일 wrapper 구현
+- [x] `apkeditor` 전체 디컴파일 wrapper 구현
+- [x] `baksmali` 기반 빠른 smali-only 모드 구현
+- [x] 디컴파일 output 정규화
+- [x] GUI 표시용 log/error 수집
+- [x] long-running decompile 작업 취소를 위한 command/result 경계 정의
+- [x] decompile progress event model 정의
+- [x] tool별 실패 원인과 복구 힌트 정리
 
 완료 기준:
 
@@ -62,6 +62,11 @@
 - 사용자가 full mode와 smali-only fast mode를 선택할 수 있다.
 - 사용자가 가능한 경우 `apktool`과 `apkeditor`를 선택할 수 있다.
 - 실패 시 사용자가 확인 가능한 log와 exit status가 남는다.
+
+비고:
+
+- 실제 GUI 취소 버튼과 background task 관리는 Milestone 5에서 구현한다.
+- 성공 디컴파일 end-to-end 검증은 샘플 APK fixture 확보 후 Milestone 7 smoke test에 포함한다.
 
 ## Milestone 3: 빠른 폴더 비교
 

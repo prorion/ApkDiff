@@ -2,6 +2,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+pub mod decompile;
+
 pub const TOOL_DIR_NAME: &str = "smali_tools";
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
