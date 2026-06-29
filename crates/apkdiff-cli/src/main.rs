@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use apkdiff_core::decompile::{DecompileMode, DecompileOptions, DecompileTool};
+use apkdiff_core::folder_compare::{CompareOptions, HashMode, ScanOptions};
 use clap::{Parser, Subcommand, ValueEnum};
 
 #[derive(Debug, Parser)]
@@ -49,6 +50,30 @@ enum Command {
         #[arg(long)]
         dry_run: bool,
     },
+    /// 두 폴더를 빠르게 비교한다.
+    Compare {
+        /// 왼쪽 비교 root
+        #[arg(long)]
+        left: PathBuf,
+        /// 오른쪽 비교 root
+        #[arg(long)]
+        right: PathBuf,
+        /// file hash 계산 정책
+        #[arg(long, value_enum, default_value_t = CliHashMode::ChangedCandidates)]
+        hash_mode: CliHashMode,
+        /// hidden file을 제외한다.
+        #[arg(long)]
+        exclude_hidden: bool,
+        /// symlink를 따라간다.
+        #[arg(long)]
+        follow_symlinks: bool,
+        /// unchanged 결과도 results에 포함한다.
+        #[arg(long)]
+        include_unchanged: bool,
+        /// summary만 출력한다.
+        #[arg(long)]
+        summary_only: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -61,6 +86,13 @@ enum CliDecompileMode {
 enum CliDecompileTool {
     Apktool,
     Apkeditor,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliHashMode {
+    Never,
+    ChangedCandidates,
+    All,
 }
 
 fn main() -> Result<()> {
@@ -106,6 +138,32 @@ fn main() -> Result<()> {
                 }
             }
         }
+        Command::Compare {
+            left,
+            right,
+            hash_mode,
+            exclude_hidden,
+            follow_symlinks,
+            include_unchanged,
+            summary_only,
+        } => {
+            let result = apkdiff_core::folder_compare::compare_folders(&CompareOptions {
+                left_root: left,
+                right_root: right,
+                scan: ScanOptions {
+                    include_hidden: !exclude_hidden,
+                    follow_symlinks,
+                    hash_mode: hash_mode.into(),
+                },
+                include_unchanged,
+            })?;
+
+            if summary_only {
+                println!("{}", serde_json::to_string_pretty(&result.summary)?);
+            } else {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            }
+        }
     }
 
     Ok(())
@@ -125,6 +183,16 @@ impl From<CliDecompileTool> for DecompileTool {
         match value {
             CliDecompileTool::Apktool => Self::Apktool,
             CliDecompileTool::Apkeditor => Self::Apkeditor,
+        }
+    }
+}
+
+impl From<CliHashMode> for HashMode {
+    fn from(value: CliHashMode) -> Self {
+        match value {
+            CliHashMode::Never => Self::Never,
+            CliHashMode::ChangedCandidates => Self::ChangedCandidates,
+            CliHashMode::All => Self::All,
         }
     }
 }

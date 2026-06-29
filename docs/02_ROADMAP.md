@@ -74,20 +74,25 @@
 
 작업:
 
-- [ ] normalized path indexing 구현
-- [ ] sorted manifest comparison 구현
-- [ ] file metadata comparison 구현
-- [ ] content hashing 구현
-- [ ] directory Merkle fingerprint 구현
-- [ ] compare result summary 구현
-- [ ] added/deleted/changed/unchanged filter model 구현
-- [ ] rename/move candidate 탐지 전략 초안 구현 또는 명시적 제외 결정
-- [ ] symlink, hidden file, binary file 처리 정책 확정
+- [x] normalized path indexing 구현
+- [x] sorted manifest comparison 구현
+- [x] file metadata comparison 구현
+- [x] content hashing 구현
+- [x] directory Merkle fingerprint 구현
+- [x] compare result summary 구현
+- [x] added/deleted/changed/unchanged filter model 구현
+- [x] rename/move candidate 탐지 전략 초안 구현 또는 명시적 제외 결정
+- [x] symlink, hidden file, binary file 처리 정책 확정
 
 완료 기준:
 
 - 대형 디컴파일 폴더를 모든 line diff 없이 added/deleted/changed/unchanged로 분류할 수 있다.
 - compare result가 GUI와 CLI에서 같은 구조로 소비된다.
+
+비고:
+
+- persistent manifest/fingerprint cache는 Milestone 6에서 구현한다.
+- rename/move는 확정 판정이 아니라 후보 목록으로 제공한다.
 
 ## Milestone 4: Smali-aware Diff
 

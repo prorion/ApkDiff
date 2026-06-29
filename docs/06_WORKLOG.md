@@ -21,3 +21,7 @@
 - invalid APK 실행으로 실패 로그, exit code, failure hint 수집 경로를 검증했다.
 - 더미 APK zip으로 fast smali-only dry-run에서 `classes.dex`, `classes2.dex` command 생성 경로를 검증했다.
 - Milestone 2 완료 검토 문서를 작성했다.
+- Milestone 3 구현 전에 빠른 폴더 비교의 manifest, hash policy, directory fingerprint, rename/move 후보, symlink/hidden/binary 정책을 문서화했다.
+- folder compare core 모듈을 추가해 manifest scan, sorted two-pointer compare, metadata/hash 판정, directory fingerprint, summary를 구현했다.
+- CLI `compare` 명령과 Tauri backend `compare_folders` command를 추가했다.
+- 작은 폴더 fixture로 added/deleted/changed/unchanged summary를 검증했다.

@@ -44,6 +44,20 @@ cargo run -p apkdiff-cli -- decompile --input path\left.apk --output .apkdiff\le
 cargo run -p apkdiff-cli -- decompile --input path\left.apk --output .apkdiff\left-smali --mode fast-smali --force --no-debug-info
 ```
 
+## 폴더 비교 CLI
+
+summary만 확인:
+
+```powershell
+cargo run -p apkdiff-cli -- compare --left path\left --right path\right --summary-only
+```
+
+hash를 모든 파일에 계산하고 unchanged도 결과에 포함:
+
+```powershell
+cargo run -p apkdiff-cli -- compare --left path\left --right path\right --hash-mode all --include-unchanged
+```
+
 ## GUI 개발 실행
 
 ```powershell
