@@ -30,12 +30,15 @@
 - [ ] Tauri GUI app 생성
 - [ ] GUI command와 Rust backend 기본 연결
 - [ ] build/run 문서 추가
+- [ ] `.gitignore`, formatter, lint 기본 설정 추가
+- [ ] cross-platform path/tool location 규칙을 코드 상수로 정리
 
 완료 기준:
 
 - GUI가 실행된다.
 - backend가 tool/environment 정보를 반환할 수 있다.
 - CLI가 기본 command를 실행할 수 있다.
+- Windows 개발 환경에서 기본 build/test가 통과한다.
 
 ## Milestone 2: 디컴파일 오케스트레이션
 
@@ -49,12 +52,16 @@
 - [ ] `baksmali` 기반 빠른 smali-only 모드 구현
 - [ ] 디컴파일 output 정규화
 - [ ] GUI 표시용 log/error 수집
+- [ ] long-running decompile 작업 취소 지원
+- [ ] decompile progress event model 정의
+- [ ] tool별 실패 원인과 복구 힌트 정리
 
 완료 기준:
 
 - 두 APK를 통제된 output directory로 디컴파일할 수 있다.
 - 사용자가 full mode와 smali-only fast mode를 선택할 수 있다.
 - 사용자가 가능한 경우 `apktool`과 `apkeditor`를 선택할 수 있다.
+- 실패 시 사용자가 확인 가능한 log와 exit status가 남는다.
 
 ## Milestone 3: 빠른 폴더 비교
 
@@ -68,10 +75,14 @@
 - [ ] content hashing 구현
 - [ ] directory Merkle fingerprint 구현
 - [ ] compare result summary 구현
+- [ ] added/deleted/changed/unchanged filter model 구현
+- [ ] rename/move candidate 탐지 전략 초안 구현 또는 명시적 제외 결정
+- [ ] symlink, hidden file, binary file 처리 정책 확정
 
 완료 기준:
 
 - 대형 디컴파일 폴더를 모든 line diff 없이 added/deleted/changed/unchanged로 분류할 수 있다.
+- compare result가 GUI와 CLI에서 같은 구조로 소비된다.
 
 ## Milestone 4: Smali-aware Diff
 
@@ -84,10 +95,13 @@
 - [ ] added/deleted/changed method 분류
 - [ ] changed method 또는 selected file에 대해 lazy line diff 계산
 - [ ] smali summary를 GUI에 노출
+- [ ] debug info 포함/제외가 diff noise에 미치는 영향 처리
+- [ ] malformed smali 파일에 대한 graceful fallback 구현
 
 완료 기준:
 
 - 변경된 smali 파일에서 전체 line diff 전에 method-level 변경을 볼 수 있다.
+- smali parser가 실패해도 파일 단위 diff로 fallback된다.
 
 ## Milestone 5: GUI 비교 워크플로우
 
@@ -101,10 +115,14 @@
 - [ ] filter 가능한 folder/file result list 추가
 - [ ] lazy diff viewer 추가
 - [ ] error/log panel 추가
+- [ ] compare/decompile 취소 버튼 추가
+- [ ] 마지막 사용 옵션과 경로 저장
+- [ ] tool/cache 상태를 확인할 수 있는 설정 또는 진단 화면 추가
 
 완료 기준:
 
 - 사용자가 GUI에서 두 APK를 비교하고 변경 파일을 확인할 수 있다.
+- 실패/취소/재실행 흐름이 GUI에서 끊기지 않는다.
 
 ## Milestone 6: Cache와 Scale
 
@@ -118,7 +136,31 @@
 - [ ] fingerprint cache 구현
 - [ ] cache invalidation rule 추가
 - [ ] performance benchmark 추가
+- [ ] benchmark fixture와 측정 기준 문서화
+- [ ] cache cleanup 정책 구현
 
 완료 기준:
 
 - 변경 없는 입력에 대해 재비교 시 불필요한 decompile/hash 작업을 피한다.
+- 성능 개선 여부를 재현 가능한 benchmark로 확인할 수 있다.
+
+## Milestone 7: 1차 릴리스 안정화
+
+목적: 실제 사용 가능한 1차 버전으로 마감한다.
+
+작업:
+
+- [ ] Windows packaging 확인
+- [ ] Linux packaging 확인
+- [ ] smoke test checklist 작성
+- [ ] 최소 샘플 APK 또는 fixture 기반 end-to-end test 추가
+- [ ] README에 설치/실행/비교 방법 정리
+- [ ] known limitations 문서화
+- [ ] crash/error report 수집 방식 결정
+- [ ] 라이선스와 bundled tool 고지 확인
+
+완료 기준:
+
+- 새 환경에서 설치 또는 실행 가능한 artifact를 만들 수 있다.
+- 사용자가 README만 보고 두 APK 비교를 실행할 수 있다.
+- 1차 버전의 제한 사항이 문서화되어 있다.

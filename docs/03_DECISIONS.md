@@ -93,3 +93,20 @@
 
 - cache key 설계가 별도 구현 항목이 된다.
 - GUI는 cache hit/miss 상태를 progress/log에 표시할 수 있어야 한다.
+
+## 2026-06-29: 1차 완성 범위에 안정화와 배포를 포함
+
+결정:
+
+- 기존 기능 중심 6개 마일스톤 뒤에 `Milestone 7: 1차 릴리스 안정화`를 추가한다.
+- packaging, smoke test, fixture 기반 end-to-end test, README 사용법, known limitations, bundled tool 고지를 1차 완성 범위에 포함한다.
+
+이유:
+
+- GUI 도구는 기능 구현만으로는 사용 가능한 1차 버전이라고 보기 어렵다.
+- APK 디컴파일 도구를 bundle하므로 라이선스와 tool 고지 확인이 필요하다.
+
+결과:
+
+- 기반 기능이 끝난 뒤 별도 안정화 마일스톤을 수행한다.
+- 릴리스 전에 Windows/Linux 실행 확인과 최소 end-to-end 검증을 요구한다.
