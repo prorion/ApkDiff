@@ -10,3 +10,7 @@
 - 대화에서 정한 cache, smali method fingerprint, lazy diff 전략이 문서에 반영되어 있는지 점검하고 부족한 세부 사항을 보강했다.
 - 작업 단위 완료 시 commit하고, commit message는 한글로 간단명료하게 작성하며 trailer를 붙이지 않는 규칙을 추가했다.
 - 1차 완성 기준으로 로드맵을 재검토하고, 취소/진행률/설정 저장/fixture/packaging/라이선스 고지 등 누락된 품질 항목을 보강했다.
+- Rust workspace, core crate, CLI crate, Tauri GUI app 기반 scaffold를 추가했다.
+- core의 환경/도구 감지 API를 CLI와 GUI에서 함께 호출하는 구조를 만들었다.
+- `cargo test`, `cargo run -p apkdiff-cli -- env`, `cargo fmt --all -- --check`, `npm run build`로 기반 scaffold를 검증했다.
+- `cargo clippy --all-targets -- -D warnings`, `npm run typecheck`, `npm run tauri:build -- --debug` 검증을 추가로 수행했다.

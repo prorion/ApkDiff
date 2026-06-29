@@ -9,4 +9,4 @@ ApkDiff는 APK 디컴파일 결과를 빠르게 비교하기 위한 Windows/Linu
 - [로드맵](docs/02_ROADMAP.md)
 - [개발 규칙](docs/05_DEVELOPMENT_RULES.md)
 - [작업 히스토리](docs/06_WORKLOG.md)
-
+- [빌드와 실행](docs/07_BUILD_RUN.md)

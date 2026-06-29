@@ -24,14 +24,14 @@
 
 작업:
 
-- [ ] Rust workspace 생성
-- [ ] core crate 생성
-- [ ] CLI crate 생성
-- [ ] Tauri GUI app 생성
-- [ ] GUI command와 Rust backend 기본 연결
-- [ ] build/run 문서 추가
-- [ ] `.gitignore`, formatter, lint 기본 설정 추가
-- [ ] cross-platform path/tool location 규칙을 코드 상수로 정리
+- [x] Rust workspace 생성
+- [x] core crate 생성
+- [x] CLI crate 생성
+- [x] Tauri GUI app 생성
+- [x] GUI command와 Rust backend 기본 연결
+- [x] build/run 문서 추가
+- [x] `.gitignore`, formatter, type-check 기본 설정 추가
+- [x] cross-platform path/tool location 규칙을 코드 상수로 정리
 
 완료 기준:
 
