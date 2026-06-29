@@ -1,0 +1,12 @@
+# ApkDiff
+
+ApkDiff는 APK 디컴파일 결과를 빠르게 비교하기 위한 Windows/Linux 데스크톱 앱입니다. 특히 대형 Android 앱에서 생성되는 수만 개의 smali/resource 파일을 Beyond Compare 5의 folder compare처럼 빠르게 훑고, 필요한 파일만 깊게 diff하는 것을 목표로 합니다.
+
+현재는 설계 우선 단계입니다. 아래 문서부터 읽으면 됩니다.
+
+- [프로젝트 개요](docs/00_PROJECT_BRIEF.md)
+- [아키텍처](docs/01_ARCHITECTURE.md)
+- [로드맵](docs/02_ROADMAP.md)
+- [개발 규칙](docs/05_DEVELOPMENT_RULES.md)
+- [작업 히스토리](docs/06_WORKLOG.md)
+
