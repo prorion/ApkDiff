@@ -133,10 +133,10 @@
 - [x] smali method-level detail viewer 추가
 - [x] lazy line diff viewer 추가
 - [x] error/log panel 추가
-- [ ] compare/decompile 취소 버튼 추가
-- [ ] 마지막 사용 옵션과 경로 저장
+- [x] compare/decompile 취소 버튼 추가
+- [x] 마지막 사용 옵션과 경로 저장
 - [x] tool 상태 표시 패널 추가
-- [ ] cache 상태를 확인할 수 있는 설정 또는 진단 화면 추가
+- [x] cache 상태를 확인할 수 있는 설정 또는 진단 화면 추가
 
 완료 기준:
 
@@ -149,7 +149,7 @@
 - APK 선택, decompile option, 자동 decompile 후 비교 workflow를 추가했다.
 - smali method-level detail viewer를 추가했다.
 - lazy line diff viewer를 추가했다.
-- 취소, 설정 저장, cache 진단은 남은 작업이다.
+- 취소 버튼은 현재 실행 요청의 결과 반영을 막고 즉시 재실행 가능한 상태로 만든다. 외부 tool process 강제 종료는 이후 job runner 확장 과제로 남긴다.
 
 ## Milestone 6: Cache와 Scale
 

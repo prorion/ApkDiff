@@ -47,3 +47,7 @@
 - core에 range 기반 `line_diff` 모듈을 추가하고 CLI/Tauri command로 노출했다.
 - GUI에서 smali method row를 선택하면 해당 method range만 lazy line diff로 계산해 side-by-side viewer에 표시하도록 연결했다.
 - line diff 구현과 GUI 연결 코드에 대해 설계 경계, 오류 처리, 성능 범위, 테스트 관점의 자체 검수를 수행했다.
+- GUI에 취소 버튼을 추가해 현재 workflow request id를 무효화하고 늦게 도착한 결과가 화면을 덮지 않도록 했다.
+- 마지막 입력 경로와 비교/decompile 옵션을 browser local storage에 저장하고 다음 실행 시 복원하도록 했다.
+- 진단 패널에 workspace, cache root, output root, tool 상태를 표시하도록 정리했다.
+- Milestone 5 잔여 GUI 항목에 대해 자체 코드 검수를 수행하고 검토 문서에 기록했다.

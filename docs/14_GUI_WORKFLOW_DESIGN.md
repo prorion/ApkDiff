@@ -47,8 +47,7 @@ Milestone 5의 목적은 core에 구현된 decompile, folder compare, smali-awar
 남은 범위:
 
 - 장기 작업의 background progress event stream
-- decompile/compare 취소
-- 마지막 경로와 옵션 저장
+- 외부 tool process 강제 종료
 
 ### 3단계: 상세 diff 워크플로우
 
@@ -82,6 +81,7 @@ option row
   hash mode segmented control
   include unchanged checkbox
   compare button
+  cancel button
 content
   result list with status filter
   detail panel
@@ -111,6 +111,7 @@ AppState
   selectedPath
   smaliDetail
   lineDiff
+  workflowRequestId
   isRunning
   logs
   error
@@ -127,4 +128,6 @@ AppState
 - 결과 항목을 선택하면 상세 metadata가 표시된다.
 - 양쪽에 존재하는 `.smali` 파일을 선택하면 method-level summary가 표시된다.
 - method row를 선택하면 해당 범위의 line diff가 표시된다.
+- 실행 중 취소를 누르면 현재 결과 반영을 중단하고 재실행할 수 있다.
+- 마지막 입력 경로와 옵션이 다음 실행 시 복원된다.
 - backend error가 화면에 표시된다.

@@ -223,25 +223,41 @@ const decompileToolLabels: Record<DecompileTool, string> = {
 
 const filters: Array<DiffStatus | 'all'> = ['all', 'changed', 'added', 'deleted', 'unchanged'];
 const sides: Side[] = ['left', 'right'];
+const settingsStorageKey = 'apkdiff.gui.settings.v1';
 
 const initialInputs: Record<Side, CompareInput> = {
   left: { kind: 'apk', path: '', decompiledPath: '' },
   right: { kind: 'apk', path: '', decompiledPath: '' },
 };
 
+type PersistedSettings = {
+  inputs?: Record<Side, CompareInput>;
+  outputRoot?: string;
+  decompileMode?: DecompileMode;
+  decompileTool?: DecompileTool;
+  includeResources?: boolean;
+  includeAssets?: boolean;
+  includeDebugInfo?: boolean;
+  forceOutput?: boolean;
+  jobs?: string;
+  hashMode?: HashMode;
+  includeUnchanged?: boolean;
+};
+
 export function App() {
+  const persistedSettings = useMemo(loadPersistedSettings, []);
   const [environment, setEnvironment] = useState<EnvironmentInfo | null>(null);
-  const [inputs, setInputs] = useState<Record<Side, CompareInput>>(initialInputs);
-  const [outputRoot, setOutputRoot] = useState('');
-  const [decompileMode, setDecompileMode] = useState<DecompileMode>('full');
-  const [decompileTool, setDecompileTool] = useState<DecompileTool>('apktool');
-  const [includeResources, setIncludeResources] = useState(true);
-  const [includeAssets, setIncludeAssets] = useState(true);
-  const [includeDebugInfo, setIncludeDebugInfo] = useState(true);
-  const [forceOutput, setForceOutput] = useState(true);
-  const [jobs, setJobs] = useState('');
-  const [hashMode, setHashMode] = useState<HashMode>('changed_candidates');
-  const [includeUnchanged, setIncludeUnchanged] = useState(false);
+  const [inputs, setInputs] = useState<Record<Side, CompareInput>>(persistedSettings.inputs ?? initialInputs);
+  const [outputRoot, setOutputRoot] = useState(persistedSettings.outputRoot ?? '');
+  const [decompileMode, setDecompileMode] = useState<DecompileMode>(persistedSettings.decompileMode ?? 'full');
+  const [decompileTool, setDecompileTool] = useState<DecompileTool>(persistedSettings.decompileTool ?? 'apktool');
+  const [includeResources, setIncludeResources] = useState(persistedSettings.includeResources ?? true);
+  const [includeAssets, setIncludeAssets] = useState(persistedSettings.includeAssets ?? true);
+  const [includeDebugInfo, setIncludeDebugInfo] = useState(persistedSettings.includeDebugInfo ?? true);
+  const [forceOutput, setForceOutput] = useState(persistedSettings.forceOutput ?? true);
+  const [jobs, setJobs] = useState(persistedSettings.jobs ?? '');
+  const [hashMode, setHashMode] = useState<HashMode>(persistedSettings.hashMode ?? 'changed_candidates');
+  const [includeUnchanged, setIncludeUnchanged] = useState(persistedSettings.includeUnchanged ?? false);
   const [activeFilter, setActiveFilter] = useState<DiffStatus | 'all'>('all');
   const [compareResult, setCompareResult] = useState<CompareResult | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
@@ -255,6 +271,7 @@ export function App() {
   });
   const [selectedMethodSignature, setSelectedMethodSignature] = useState<string | null>(null);
   const lineDiffRequestId = useRef(0);
+  const workflowRequestId = useRef(0);
   const [isRunning, setIsRunning] = useState(false);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -268,12 +285,40 @@ export function App() {
     invoke<EnvironmentInfo>('environment_info')
       .then((info) => {
         setEnvironment(info);
-        setOutputRoot(joinPath(info.workspace_root, '.apkdiff', 'decompiled'));
+        setOutputRoot((current) => current || joinPath(info.workspace_root, '.apkdiff', 'decompiled'));
       })
       .catch((reason: unknown) => {
         setError(toMessage(reason));
       });
   }, []);
+
+  useEffect(() => {
+    savePersistedSettings({
+      inputs,
+      outputRoot,
+      decompileMode,
+      decompileTool,
+      includeResources,
+      includeAssets,
+      includeDebugInfo,
+      forceOutput,
+      jobs,
+      hashMode,
+      includeUnchanged,
+    });
+  }, [
+    decompileMode,
+    decompileTool,
+    forceOutput,
+    hashMode,
+    includeAssets,
+    includeDebugInfo,
+    includeResources,
+    includeUnchanged,
+    inputs,
+    jobs,
+    outputRoot,
+  ]);
 
   const filteredResults = useMemo(() => {
     if (!compareResult) {
@@ -371,6 +416,19 @@ export function App() {
 
   function appendLogs(entries: LogEntry[]) {
     setLogs((current) => [...current, ...entries]);
+  }
+
+  function isWorkflowActive(requestId: number) {
+    return workflowRequestId.current === requestId;
+  }
+
+  function cancelWorkflow() {
+    if (!isRunning) {
+      return;
+    }
+    workflowRequestId.current += 1;
+    setIsRunning(false);
+    appendLogs([{ level: 'warning', message: '취소 요청됨: 현재 실행 결과는 화면에 반영하지 않습니다.' }]);
   }
 
   async function runLineDiff(method: MethodDiff, result: SmaliCompareResult) {
@@ -472,6 +530,8 @@ export function App() {
       return;
     }
 
+    const requestId = workflowRequestId.current + 1;
+    workflowRequestId.current = requestId;
     setIsRunning(true);
     setError(null);
     setSelectedPath(null);
@@ -484,8 +544,14 @@ export function App() {
     setLogs([{ level: 'info', message: '비교 워크플로우 시작' }]);
 
     try {
-      const leftRoot = await resolveCompareRoot('left');
-      const rightRoot = await resolveCompareRoot('right');
+      const leftRoot = await resolveCompareRoot('left', requestId);
+      if (!isWorkflowActive(requestId)) {
+        return;
+      }
+      const rightRoot = await resolveCompareRoot('right', requestId);
+      if (!isWorkflowActive(requestId)) {
+        return;
+      }
 
       appendLogs([{ level: 'info', message: `폴더 비교 시작: ${leftRoot} ↔ ${rightRoot}` }]);
       const result = await invoke<CompareResult>('compare_folders', {
@@ -500,18 +566,26 @@ export function App() {
           include_unchanged: includeUnchanged,
         },
       });
+      if (!isWorkflowActive(requestId)) {
+        return;
+      }
       setCompareResult(result);
       appendLogs([{ level: 'info', message: `비교 완료: 결과 ${result.summary.total_results}개` }]);
     } catch (reason) {
+      if (!isWorkflowActive(requestId)) {
+        return;
+      }
       const message = toMessage(reason);
       setError(message);
       appendLogs([{ level: 'error', message }]);
     } finally {
-      setIsRunning(false);
+      if (isWorkflowActive(requestId)) {
+        setIsRunning(false);
+      }
     }
   }
 
-  async function resolveCompareRoot(side: Side) {
+  async function resolveCompareRoot(side: Side, requestId: number) {
     const input = inputs[side];
     if (input.kind === 'folder') {
       return input.path;
@@ -533,6 +607,9 @@ export function App() {
         force: forceOutput,
       },
     });
+    if (!isWorkflowActive(requestId)) {
+      return result.output_dir;
+    }
 
     appendLogs(
       result.logs.map((log) => ({
@@ -698,6 +775,9 @@ export function App() {
         <button type="button" className="primary-action" disabled={!canRun} onClick={runWorkflow}>
           {isRunning ? '실행 중' : '비교 실행'}
         </button>
+        <button type="button" className="secondary-action" disabled={!isRunning} onClick={cancelWorkflow}>
+          취소
+        </button>
       </section>
 
       <section className="content-grid">
@@ -733,7 +813,7 @@ export function App() {
             onMethodSelect={runLineDiff}
           />
           <LogPanel logs={logs} />
-          {environment ? <EnvironmentPanel environment={environment} /> : null}
+          <DiagnosticPanel environment={environment} outputRoot={outputRoot} />
         </section>
       </section>
     </main>
@@ -1032,24 +1112,35 @@ function LogPanel({ logs }: { logs: LogEntry[] }) {
   );
 }
 
-function EnvironmentPanel({ environment }: { environment: EnvironmentInfo }) {
+function DiagnosticPanel({ environment, outputRoot }: { environment: EnvironmentInfo | null; outputRoot: string }) {
+  const cacheRoot = environment ? joinPath(environment.workspace_root, '.apkdiff') : '-';
   return (
     <section className="section-block environment">
-      <h2>도구 상태</h2>
-      <div className="tool-table">
-        {environment.tools.map((tool) => (
-          <div className="tool-row" key={tool.id}>
-            <div>
-              <strong>{tool.display_name}</strong>
-              <span>{roleLabels[tool.role]}</span>
-            </div>
-            <code>{tool.relative_path}</code>
-            <span className={tool.available ? 'status ok' : 'status missing'}>
-              {tool.available ? '사용 가능' : '없음'}
-            </span>
-          </div>
-        ))}
+      <h2>진단</h2>
+      <div className="metadata diagnostic-paths">
+        <MetadataRow label="Workspace" value={environment?.workspace_root ?? '-'} />
+        <MetadataRow label="Cache root" value={cacheRoot} />
+        <MetadataRow label="Output root" value={outputRoot || '-'} />
       </div>
+      <h3>도구 상태</h3>
+      {environment ? (
+        <div className="tool-table">
+          {environment.tools.map((tool) => (
+            <div className="tool-row" key={tool.id}>
+              <div>
+                <strong>{tool.display_name}</strong>
+                <span>{roleLabels[tool.role]}</span>
+              </div>
+              <code>{tool.relative_path}</code>
+              <span className={tool.available ? 'status ok' : 'status missing'}>
+                {tool.available ? '사용 가능' : '없음'}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="empty-inline">Tauri 앱 실행 환경에서 tool 상태를 확인할 수 있습니다.</div>
+      )}
     </section>
   );
 }
@@ -1152,10 +1243,89 @@ function joinPath(...parts: string[]) {
     .join(separator);
 }
 
+function loadPersistedSettings(): PersistedSettings {
+  if (!isBrowserRuntime()) {
+    return {};
+  }
+  try {
+    const raw = window.localStorage.getItem(settingsStorageKey);
+    return raw ? normalizePersistedSettings(JSON.parse(raw) as PersistedSettings) : {};
+  } catch {
+    return {};
+  }
+}
+
+function normalizePersistedSettings(settings: PersistedSettings): PersistedSettings {
+  return {
+    inputs: normalizeInputs(settings.inputs),
+    outputRoot: typeof settings.outputRoot === 'string' ? settings.outputRoot : undefined,
+    decompileMode: isDecompileMode(settings.decompileMode) ? settings.decompileMode : undefined,
+    decompileTool: isDecompileTool(settings.decompileTool) ? settings.decompileTool : undefined,
+    includeResources: typeof settings.includeResources === 'boolean' ? settings.includeResources : undefined,
+    includeAssets: typeof settings.includeAssets === 'boolean' ? settings.includeAssets : undefined,
+    includeDebugInfo: typeof settings.includeDebugInfo === 'boolean' ? settings.includeDebugInfo : undefined,
+    forceOutput: typeof settings.forceOutput === 'boolean' ? settings.forceOutput : undefined,
+    jobs: typeof settings.jobs === 'string' ? settings.jobs : undefined,
+    hashMode: isHashMode(settings.hashMode) ? settings.hashMode : undefined,
+    includeUnchanged: typeof settings.includeUnchanged === 'boolean' ? settings.includeUnchanged : undefined,
+  };
+}
+
+function normalizeInputs(inputs: PersistedSettings['inputs']) {
+  if (!inputs) {
+    return undefined;
+  }
+  const left = normalizeInput(inputs.left);
+  const right = normalizeInput(inputs.right);
+  return left && right ? { left, right } : undefined;
+}
+
+function normalizeInput(input: CompareInput | undefined) {
+  if (!input || !isInputKind(input.kind) || typeof input.path !== 'string') {
+    return undefined;
+  }
+  return {
+    kind: input.kind,
+    path: input.path,
+    decompiledPath: typeof input.decompiledPath === 'string' ? input.decompiledPath : '',
+  };
+}
+
+function isInputKind(value: unknown): value is InputKind {
+  return value === 'apk' || value === 'folder';
+}
+
+function isDecompileMode(value: unknown): value is DecompileMode {
+  return value === 'full' || value === 'fast_smali';
+}
+
+function isDecompileTool(value: unknown): value is DecompileTool {
+  return value === 'apktool' || value === 'apkeditor';
+}
+
+function isHashMode(value: unknown): value is HashMode {
+  return value === 'never' || value === 'changed_candidates' || value === 'all';
+}
+
+function savePersistedSettings(settings: PersistedSettings) {
+  if (!isBrowserRuntime()) {
+    return;
+  }
+  try {
+    window.localStorage.setItem(settingsStorageKey, JSON.stringify(settings));
+  } catch {
+    // 저장 실패는 비교 workflow를 막지 않는다.
+  }
+}
+
 function toMessage(reason: unknown) {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
+function isBrowserRuntime() {
+  return typeof window !== 'undefined';
+}
+
 function isTauriRuntime() {
-  return '__TAURI_INTERNALS__' in window;
+  return isBrowserRuntime() && '__TAURI_INTERNALS__' in window;
 }

@@ -93,7 +93,7 @@ button:disabled {
 }
 
 .compare-options {
-  grid-template-columns: minmax(280px, 1fr) max-content max-content max-content;
+  grid-template-columns: minmax(280px, 1fr) max-content max-content max-content max-content;
 }
 
 .output-picker {
@@ -636,6 +636,15 @@ button:disabled {
   border: 1px solid #d9dde5;
   border-radius: 6px;
   overflow: hidden;
+}
+
+.diagnostic-paths {
+  margin-bottom: 14px;
+}
+
+.environment h3 {
+  margin: 12px 0 10px;
+  font-size: 14px;
 }
 
 .tool-row {
