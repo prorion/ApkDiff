@@ -56,3 +56,7 @@
 - `run_decompile`은 `force=false`이고 cache marker가 일치하면 외부 tool 실행 없이 cache hit 결과를 반환하도록 했다.
 - CLI에 `cache-status`, `cache-clean`, `decompile-cache-key`, `bench-compare` 명령을 추가했다.
 - Milestone 6 cache/scale 구현에 대해 자체 코드 검수를 수행하고 검토 문서에 기록했다.
+- fixture 기반 integration test로 folder compare와 smali detail diff 흐름을 검증하도록 했다.
+- Windows/Linux CI workflow와 릴리스 smoke checklist, known limitations, bundled tool notice를 추가했다.
+- README를 1차 사용자가 바로 실행할 수 있는 설치/실행/비교 안내로 갱신했다.
+- Milestone 7 릴리스 안정화에 대해 자체 코드 검수를 수행하고 검토 문서에 기록했다.

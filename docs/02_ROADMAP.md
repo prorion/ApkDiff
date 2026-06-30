@@ -183,17 +183,23 @@
 
 작업:
 
-- [ ] Windows packaging 확인
-- [ ] Linux packaging 확인
-- [ ] smoke test checklist 작성
-- [ ] 최소 샘플 APK 또는 fixture 기반 end-to-end test 추가
-- [ ] README에 설치/실행/비교 방법 정리
-- [ ] known limitations 문서화
-- [ ] crash/error report 수집 방식 결정
-- [ ] 라이선스와 bundled tool 고지 확인
+- [x] Windows packaging 확인
+- [x] Linux packaging 확인 경로 마련
+- [x] smoke test checklist 작성
+- [x] 최소 샘플 APK 또는 fixture 기반 end-to-end test 추가
+- [x] README에 설치/실행/비교 방법 정리
+- [x] known limitations 문서화
+- [x] crash/error report 수집 방식 결정
+- [x] 라이선스와 bundled tool 고지 확인
 
 완료 기준:
 
 - 새 환경에서 설치 또는 실행 가능한 artifact를 만들 수 있다.
 - 사용자가 README만 보고 두 APK 비교를 실행할 수 있다.
 - 1차 버전의 제한 사항이 문서화되어 있다.
+
+비고:
+
+- 현재 1차 산출물은 installer가 아니라 Tauri 실행 파일이다.
+- Windows 실행 파일 빌드는 로컬에서 확인한다.
+- Linux 빌드는 GitHub Actions Ubuntu runner에서 검증한다.

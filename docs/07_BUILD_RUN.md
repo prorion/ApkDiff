@@ -1,6 +1,6 @@
 # 빌드와 실행
 
-마지막 갱신: 2026-06-29
+마지막 갱신: 2026-06-30
 
 ## 필요 도구
 
@@ -12,7 +12,7 @@
 
 ```powershell
 cd app
-npm install
+npm ci
 ```
 
 ## Core/CLI 확인
@@ -49,7 +49,7 @@ cargo run -p apkdiff-cli -- decompile --input path\left.apk --output .apkdiff\le
 summary만 확인:
 
 ```powershell
-cargo run -p apkdiff-cli -- compare --left path\left --right path\right --summary-only
+cargo run -p apkdiff-cli -- compare --left path\left --right path\right --summary-only --use-cache
 ```
 
 hash를 모든 파일에 계산하고 unchanged도 결과에 포함:
@@ -77,7 +77,7 @@ cd app
 npm run tauri:dev
 ```
 
-현재 GUI는 기반 scaffold 단계이며, left/right input 선택과 실제 비교 실행은 이후 마일스톤에서 구현한다.
+GUI는 APK/폴더 입력 선택, decompile mode/tool 선택, 비교 실행, 결과 filtering, smali method diff, lazy line diff, cache 진단 패널을 제공한다.
 
 ## Frontend 단독 빌드
 
@@ -94,3 +94,9 @@ npm run tauri:build -- --debug
 ```
 
 현재 `bundle.active`는 `false`이므로 installer packaging이 아니라 실행 파일 빌드 확인에 초점을 둔다.
+
+Windows 실행 파일:
+
+```text
+target/release/apkdiff-app.exe
+```
