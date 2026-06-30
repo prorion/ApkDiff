@@ -100,18 +100,23 @@
 
 작업:
 
-- [ ] smali 파일을 class/header/field/method block으로 parsing
-- [ ] method signature 기준 body fingerprint 생성
-- [ ] added/deleted/changed method 분류
-- [ ] changed method 또는 selected file에 대해 lazy line diff 계산
-- [ ] smali summary를 GUI에 노출
-- [ ] debug info 포함/제외가 diff noise에 미치는 영향 처리
-- [ ] malformed smali 파일에 대한 graceful fallback 구현
+- [x] smali 파일을 class/header/field/method block으로 parsing
+- [x] method signature 기준 body fingerprint 생성
+- [x] added/deleted/changed method 분류
+- [x] changed method 또는 selected file에 대해 lazy line diff 계산 범위 제공
+- [x] smali summary를 GUI에 노출할 backend command 추가
+- [x] debug info 포함/제외가 diff noise에 미치는 영향 처리
+- [x] malformed smali 파일에 대한 graceful fallback 구현
 
 완료 기준:
 
 - 변경된 smali 파일에서 전체 line diff 전에 method-level 변경을 볼 수 있다.
 - smali parser가 실패해도 파일 단위 diff로 fallback된다.
+
+비고:
+
+- 실제 line diff 계산과 viewer는 이후 GUI workflow에서 연결한다.
+- 현재는 method line range를 제공해 lazy line diff 대상 범위를 줄인다.
 
 ## Milestone 5: GUI 비교 워크플로우
 

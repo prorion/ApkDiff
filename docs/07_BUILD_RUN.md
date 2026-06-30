@@ -58,6 +58,18 @@ hash를 모든 파일에 계산하고 unchanged도 결과에 포함:
 cargo run -p apkdiff-cli -- compare --left path\left --right path\right --hash-mode all --include-unchanged
 ```
 
+## Smali-aware Diff CLI
+
+```powershell
+cargo run -p apkdiff-cli -- smali-diff --left path\left.smali --right path\right.smali
+```
+
+debug info line을 제외:
+
+```powershell
+cargo run -p apkdiff-cli -- smali-diff --left path\left.smali --right path\right.smali --ignore-debug-info
+```
+
 ## GUI 개발 실행
 
 ```powershell

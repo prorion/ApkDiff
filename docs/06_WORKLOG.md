@@ -25,3 +25,8 @@
 - folder compare core 모듈을 추가해 manifest scan, sorted two-pointer compare, metadata/hash 판정, directory fingerprint, summary를 구현했다.
 - CLI `compare` 명령과 Tauri backend `compare_folders` command를 추가했다.
 - 작은 폴더 fixture로 added/deleted/changed/unchanged summary를 검증했다.
+- Milestone 4 구현 전에 smali block model, parsing rule, debug info normalization, fallback 정책을 문서화했다.
+- smali-aware diff core 모듈을 추가해 header/field/method parsing, method fingerprint, method-level added/deleted/changed/unchanged 분류를 구현했다.
+- debug info line 제외 옵션과 malformed smali fallback 결과를 구현했다.
+- CLI `smali-diff` 명령과 Tauri backend `compare_smali_files` command를 추가했다.
+- 작은 smali fixture로 method-level summary와 line range를 검증했다.

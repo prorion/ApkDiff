@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use anyhow::Result;
 use apkdiff_core::decompile::{DecompileMode, DecompileOptions, DecompileTool};
 use apkdiff_core::folder_compare::{CompareOptions, HashMode, ScanOptions};
+use apkdiff_core::smali_diff::SmaliCompareOptions;
 use clap::{Parser, Subcommand, ValueEnum};
 
 #[derive(Debug, Parser)]
@@ -73,6 +74,18 @@ enum Command {
         /// summary만 출력한다.
         #[arg(long)]
         summary_only: bool,
+    },
+    /// 두 smali 파일을 method 단위로 비교한다.
+    SmaliDiff {
+        /// 왼쪽 smali 파일
+        #[arg(long)]
+        left: PathBuf,
+        /// 오른쪽 smali 파일
+        #[arg(long)]
+        right: PathBuf,
+        /// debug info line을 비교에서 제외한다.
+        #[arg(long)]
+        ignore_debug_info: bool,
     },
 }
 
@@ -162,6 +175,21 @@ fn main() -> Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result.summary)?);
             } else {
                 println!("{}", serde_json::to_string_pretty(&result)?);
+            }
+        }
+        Command::SmaliDiff {
+            left,
+            right,
+            ignore_debug_info,
+        } => {
+            let result = apkdiff_core::smali_diff::compare_smali_files(&SmaliCompareOptions {
+                left_path: left,
+                right_path: right,
+                include_debug_info: !ignore_debug_info,
+            });
+            println!("{}", serde_json::to_string_pretty(&result)?);
+            if !result.success {
+                std::process::exit(1);
             }
         }
     }
