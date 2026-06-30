@@ -33,6 +33,16 @@ type EnvironmentInfo = {
 type HashMode = 'never' | 'changed_candidates' | 'all';
 type DiffStatus = 'added' | 'deleted' | 'changed' | 'unchanged' | 'moved_or_renamed_candidate' | 'error';
 type EntryKind = 'file' | 'directory' | 'symlink' | 'other';
+type Side = 'left' | 'right';
+type InputKind = 'apk' | 'folder';
+type DecompileMode = 'full' | 'fast_smali';
+type DecompileTool = 'apktool' | 'apkeditor';
+
+type CompareInput = {
+  kind: InputKind;
+  path: string;
+  decompiledPath: string;
+};
 
 type FileEntry = {
   relative_path: string;
@@ -66,8 +76,21 @@ type CompareResult = {
   results: PathDiff[];
 };
 
+type DecompileLog = {
+  level: 'info' | 'warning' | 'error';
+  message: string;
+};
+
+type DecompileResult = {
+  success: boolean;
+  output_dir: string;
+  logs: DecompileLog[];
+  duration_ms: number;
+  failure_hint: string | null;
+};
+
 type LogEntry = {
-  level: 'info' | 'error';
+  level: 'info' | 'warning' | 'error';
   message: string;
 };
 
@@ -93,12 +116,40 @@ const hashModeLabels: Record<HashMode, string> = {
   never: 'metadata',
 };
 
+const inputKindLabels: Record<InputKind, string> = {
+  apk: 'APK',
+  folder: '폴더',
+};
+
+const decompileModeLabels: Record<DecompileMode, string> = {
+  full: '전체',
+  fast_smali: '빠른 smali',
+};
+
+const decompileToolLabels: Record<DecompileTool, string> = {
+  apktool: 'apktool',
+  apkeditor: 'apkeditor',
+};
+
 const filters: Array<DiffStatus | 'all'> = ['all', 'changed', 'added', 'deleted', 'unchanged'];
+const sides: Side[] = ['left', 'right'];
+
+const initialInputs: Record<Side, CompareInput> = {
+  left: { kind: 'apk', path: '', decompiledPath: '' },
+  right: { kind: 'apk', path: '', decompiledPath: '' },
+};
 
 export function App() {
   const [environment, setEnvironment] = useState<EnvironmentInfo | null>(null);
-  const [leftPath, setLeftPath] = useState('');
-  const [rightPath, setRightPath] = useState('');
+  const [inputs, setInputs] = useState<Record<Side, CompareInput>>(initialInputs);
+  const [outputRoot, setOutputRoot] = useState('');
+  const [decompileMode, setDecompileMode] = useState<DecompileMode>('full');
+  const [decompileTool, setDecompileTool] = useState<DecompileTool>('apktool');
+  const [includeResources, setIncludeResources] = useState(true);
+  const [includeAssets, setIncludeAssets] = useState(true);
+  const [includeDebugInfo, setIncludeDebugInfo] = useState(true);
+  const [forceOutput, setForceOutput] = useState(true);
+  const [jobs, setJobs] = useState('');
   const [hashMode, setHashMode] = useState<HashMode>('changed_candidates');
   const [includeUnchanged, setIncludeUnchanged] = useState(false);
   const [activeFilter, setActiveFilter] = useState<DiffStatus | 'all'>('all');
@@ -115,7 +166,10 @@ export function App() {
     }
 
     invoke<EnvironmentInfo>('environment_info')
-      .then(setEnvironment)
+      .then((info) => {
+        setEnvironment(info);
+        setOutputRoot(joinPath(info.workspace_root, '.apkdiff', 'decompiled'));
+      })
       .catch((reason: unknown) => {
         setError(toMessage(reason));
       });
@@ -138,54 +192,83 @@ export function App() {
     return compareResult.results.find((result) => result.relative_path === selectedPath) ?? null;
   }, [compareResult, selectedPath]);
 
-  const canCompare = leftPath.length > 0 && rightPath.length > 0 && !isRunning;
+  const needsDecompile = sides.some((side) => inputs[side].kind === 'apk');
+  const canRun = sides.every((side) => inputs[side].path.length > 0) && (!needsDecompile || outputRoot.length > 0) && !isRunning;
 
-  async function selectFolder(side: 'left' | 'right') {
+  function appendLogs(entries: LogEntry[]) {
+    setLogs((current) => [...current, ...entries]);
+  }
+
+  function updateInputKind(side: Side, kind: InputKind) {
+    setInputs((current) => ({
+      ...current,
+      [side]: { kind, path: '', decompiledPath: '' },
+    }));
+  }
+
+  async function selectInput(side: Side) {
+    const input = inputs[side];
     if (!isTauriRuntime()) {
-      setLogs((current) => [
-        ...current,
-        { level: 'error', message: '폴더 선택은 Tauri 앱 실행 환경에서 사용할 수 있습니다.' },
-      ]);
+      appendLogs([{ level: 'error', message: '입력 선택은 Tauri 앱 실행 환경에서 사용할 수 있습니다.' }]);
+      return;
+    }
+
+    const selected = await open({
+      directory: input.kind === 'folder',
+      multiple: false,
+      title: `${sideLabel(side)} ${inputKindLabels[input.kind]} 선택`,
+      filters: input.kind === 'apk' ? [{ name: 'APK', extensions: ['apk'] }] : undefined,
+    });
+    if (typeof selected !== 'string') {
+      return;
+    }
+
+    setInputs((current) => ({
+      ...current,
+      [side]: { ...current[side], path: selected, decompiledPath: '' },
+    }));
+  }
+
+  async function selectOutputRoot() {
+    if (!isTauriRuntime()) {
+      appendLogs([{ level: 'error', message: '출력 폴더 선택은 Tauri 앱 실행 환경에서 사용할 수 있습니다.' }]);
       return;
     }
 
     const selected = await open({
       directory: true,
       multiple: false,
-      title: side === 'left' ? 'Left 폴더 선택' : 'Right 폴더 선택',
+      title: '디컴파일 출력 기준 폴더 선택',
     });
-    if (typeof selected !== 'string') {
-      return;
-    }
-    if (side === 'left') {
-      setLeftPath(selected);
-    } else {
-      setRightPath(selected);
+    if (typeof selected === 'string') {
+      setOutputRoot(selected);
     }
   }
 
-  async function runCompare() {
-    if (!canCompare) {
+  async function runWorkflow() {
+    if (!canRun) {
       return;
     }
     if (!isTauriRuntime()) {
-      setLogs((current) => [
-        ...current,
-        { level: 'error', message: '비교 실행은 Tauri 앱 실행 환경에서 사용할 수 있습니다.' },
-      ]);
+      appendLogs([{ level: 'error', message: '실행은 Tauri 앱 실행 환경에서 사용할 수 있습니다.' }]);
       return;
     }
 
     setIsRunning(true);
     setError(null);
     setSelectedPath(null);
-    setLogs([{ level: 'info', message: '폴더 비교 시작' }]);
+    setCompareResult(null);
+    setLogs([{ level: 'info', message: '비교 워크플로우 시작' }]);
 
     try {
+      const leftRoot = await resolveCompareRoot('left');
+      const rightRoot = await resolveCompareRoot('right');
+
+      appendLogs([{ level: 'info', message: `폴더 비교 시작: ${leftRoot} ↔ ${rightRoot}` }]);
       const result = await invoke<CompareResult>('compare_folders', {
         options: {
-          left_root: leftPath,
-          right_root: rightPath,
+          left_root: leftRoot,
+          right_root: rightRoot,
           scan: {
             include_hidden: true,
             follow_symlinks: false,
@@ -195,17 +278,56 @@ export function App() {
         },
       });
       setCompareResult(result);
-      setLogs((current) => [
-        ...current,
-        { level: 'info', message: `비교 완료: 결과 ${result.summary.total_results}개` },
-      ]);
+      appendLogs([{ level: 'info', message: `비교 완료: 결과 ${result.summary.total_results}개` }]);
     } catch (reason) {
       const message = toMessage(reason);
       setError(message);
-      setLogs((current) => [...current, { level: 'error', message }]);
+      appendLogs([{ level: 'error', message }]);
     } finally {
       setIsRunning(false);
     }
+  }
+
+  async function resolveCompareRoot(side: Side) {
+    const input = inputs[side];
+    if (input.kind === 'folder') {
+      return input.path;
+    }
+
+    const outputDir = deriveOutputDir(outputRoot, side, input.path);
+    appendLogs([{ level: 'info', message: `${sideLabel(side)} APK 디컴파일 시작: ${outputDir}` }]);
+
+    const result = await invoke<DecompileResult>('run_decompile', {
+      options: {
+        input_apk: input.path,
+        output_dir: outputDir,
+        mode: decompileMode,
+        tool: decompileTool,
+        include_resources: decompileMode === 'full' && includeResources,
+        include_assets: decompileMode === 'full' && includeAssets,
+        include_debug_info: includeDebugInfo,
+        jobs: parseJobs(jobs),
+        force: forceOutput,
+      },
+    });
+
+    appendLogs(
+      result.logs.map((log) => ({
+        level: log.level,
+        message: `${sideLabel(side)}: ${log.message}`,
+      })),
+    );
+
+    if (!result.success) {
+      throw new Error(result.failure_hint ? `${sideLabel(side)} 디컴파일 실패: ${result.failure_hint}` : `${sideLabel(side)} 디컴파일 실패`);
+    }
+
+    setInputs((current) => ({
+      ...current,
+      [side]: { ...current[side], decompiledPath: result.output_dir },
+    }));
+    appendLogs([{ level: 'info', message: `${sideLabel(side)} 디컴파일 완료: ${result.output_dir}` }]);
+    return result.output_dir;
   }
 
   return (
@@ -219,11 +341,112 @@ export function App() {
       </header>
 
       <section className="inputs" aria-label="비교 입력">
-        <PathPicker label="Left 폴더" path={leftPath} onSelect={() => selectFolder('left')} />
-        <PathPicker label="Right 폴더" path={rightPath} onSelect={() => selectFolder('right')} />
+        {sides.map((side) => (
+          <InputPicker
+            key={side}
+            side={side}
+            input={inputs[side]}
+            disabled={isRunning}
+            onKindChange={(kind) => updateInputKind(side, kind)}
+            onSelect={() => selectInput(side)}
+          />
+        ))}
       </section>
 
-      <section className="options" aria-label="비교 옵션">
+      <section className="options workflow-options" aria-label="디컴파일 옵션">
+        <div>
+          <span className="option-label">디컴파일 모드</span>
+          <div className="segmented">
+            {(Object.keys(decompileModeLabels) as DecompileMode[]).map((mode) => (
+              <button
+                type="button"
+                key={mode}
+                className={decompileMode === mode ? 'active' : ''}
+                disabled={isRunning}
+                onClick={() => setDecompileMode(mode)}
+              >
+                {decompileModeLabels[mode]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <span className="option-label">디컴파일 도구</span>
+          <div className="segmented">
+            {(Object.keys(decompileToolLabels) as DecompileTool[]).map((tool) => (
+              <button
+                type="button"
+                key={tool}
+                className={decompileTool === tool ? 'active' : ''}
+                disabled={isRunning || decompileMode === 'fast_smali'}
+                onClick={() => setDecompileTool(tool)}
+              >
+                {decompileToolLabels[tool]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={includeResources}
+            disabled={isRunning || decompileMode === 'fast_smali'}
+            onChange={(event) => setIncludeResources(event.currentTarget.checked)}
+          />
+          resource 포함
+        </label>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={includeAssets}
+            disabled={isRunning || decompileMode === 'fast_smali'}
+            onChange={(event) => setIncludeAssets(event.currentTarget.checked)}
+          />
+          asset 포함
+        </label>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={includeDebugInfo}
+            disabled={isRunning}
+            onChange={(event) => setIncludeDebugInfo(event.currentTarget.checked)}
+          />
+          debug 포함
+        </label>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={forceOutput}
+            disabled={isRunning}
+            onChange={(event) => setForceOutput(event.currentTarget.checked)}
+          />
+          출력 덮어쓰기
+        </label>
+        <label className="compact-field">
+          <span className="option-label">Jobs</span>
+          <input
+            type="number"
+            min="1"
+            value={jobs}
+            disabled={isRunning}
+            onChange={(event) => setJobs(event.currentTarget.value)}
+            placeholder="auto"
+          />
+        </label>
+      </section>
+
+      <section className="options compare-options" aria-label="비교 옵션">
+        <div className="output-picker">
+          <span className="option-label">출력 기준 폴더</span>
+          <div className="path-row">
+            <div className={outputRoot ? 'path-value' : 'path-placeholder'} title={outputRoot || undefined}>
+              {outputRoot || '선택 대기'}
+            </div>
+            <button type="button" className="secondary-action" disabled={isRunning} onClick={selectOutputRoot}>
+              선택
+            </button>
+          </div>
+        </div>
         <div>
           <span className="option-label">Hash 정책</span>
           <div className="segmented">
@@ -232,6 +455,7 @@ export function App() {
                 type="button"
                 key={mode}
                 className={hashMode === mode ? 'active' : ''}
+                disabled={isRunning}
                 onClick={() => setHashMode(mode)}
               >
                 {hashModeLabels[mode]}
@@ -243,12 +467,13 @@ export function App() {
           <input
             type="checkbox"
             checked={includeUnchanged}
+            disabled={isRunning}
             onChange={(event) => setIncludeUnchanged(event.currentTarget.checked)}
           />
           unchanged 포함
         </label>
-        <button type="button" className="primary-action" disabled={!canCompare} onClick={runCompare}>
-          {isRunning ? '비교 중' : '비교 실행'}
+        <button type="button" className="primary-action" disabled={!canRun} onClick={runWorkflow}>
+          {isRunning ? '실행 중' : '비교 실행'}
         </button>
       </section>
 
@@ -286,18 +511,50 @@ export function App() {
   );
 }
 
-function PathPicker({ label, path, onSelect }: { label: string; path: string; onSelect: () => void }) {
+function InputPicker({
+  side,
+  input,
+  disabled,
+  onKindChange,
+  onSelect,
+}: {
+  side: Side;
+  input: CompareInput;
+  disabled: boolean;
+  onKindChange: (kind: InputKind) => void;
+  onSelect: () => void;
+}) {
   return (
     <div className="input-panel">
-      <label>{label}</label>
-      <div className="path-row">
-        <div className={path ? 'path-value' : 'path-placeholder'} title={path || undefined}>
-          {path || '선택 대기'}
+      <div className="side-header">
+        <label>{sideLabel(side)}</label>
+        <div className="segmented small">
+          {(Object.keys(inputKindLabels) as InputKind[]).map((kind) => (
+            <button
+              type="button"
+              key={kind}
+              className={input.kind === kind ? 'active' : ''}
+              disabled={disabled}
+              onClick={() => onKindChange(kind)}
+            >
+              {inputKindLabels[kind]}
+            </button>
+          ))}
         </div>
-        <button type="button" className="secondary-action" onClick={onSelect}>
+      </div>
+      <div className="path-row">
+        <div className={input.path ? 'path-value' : 'path-placeholder'} title={input.path || undefined}>
+          {input.path || '선택 대기'}
+        </div>
+        <button type="button" className="secondary-action" disabled={disabled} onClick={onSelect}>
           선택
         </button>
       </div>
+      {input.decompiledPath ? (
+        <div className="decompiled-path" title={input.decompiledPath}>
+          output: {input.decompiledPath}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -478,6 +735,44 @@ function entryDescription(entry: FileEntry | null) {
     return '-';
   }
   return `${entry.kind}, ${entry.size.toLocaleString()} bytes`;
+}
+
+function sideLabel(side: Side) {
+  return side === 'left' ? 'Left' : 'Right';
+}
+
+function parseJobs(value: string) {
+  if (!value.trim()) {
+    return null;
+  }
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function deriveOutputDir(outputRoot: string, side: Side, inputPath: string) {
+  return joinPath(outputRoot, side, sanitizeName(baseName(inputPath)));
+}
+
+function baseName(path: string) {
+  const parts = path.split(/[\\/]/).filter(Boolean);
+  return parts.at(-1) ?? sideLabel('left');
+}
+
+function sanitizeName(name: string) {
+  return name.replace(/\.apk$/i, '').replace(/[^a-zA-Z0-9._-]+/g, '_') || 'apk';
+}
+
+function joinPath(...parts: string[]) {
+  const separator = parts[0]?.includes('\\') ? '\\' : '/';
+  return parts
+    .map((part, index) => {
+      if (index === 0) {
+        return part.replace(/[\\/]+$/g, '');
+      }
+      return part.replace(/^[\\/]+|[\\/]+$/g, '');
+    })
+    .filter(Boolean)
+    .join(separator);
 }
 
 function toMessage(reason: unknown) {

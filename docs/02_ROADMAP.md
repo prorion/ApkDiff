@@ -125,8 +125,8 @@
 작업:
 
 - [x] left/right folder input 선택
-- [ ] left/right APK input 선택과 decompile output 자동 연결
-- [ ] decompile option control 추가
+- [x] left/right APK input 선택과 decompile output 자동 연결
+- [x] decompile option control 추가
 - [x] folder compare option control 추가
 - [x] compare 실행 상태 표시
 - [x] filter 가능한 folder/file result list 추가
@@ -145,7 +145,8 @@
 비고:
 
 - 현재 완료된 범위는 decompile된 folder를 직접 선택해 비교하는 1단계 GUI workflow다.
-- APK 선택, decompile option, 자동 decompile 후 비교, smali 상세 diff viewer는 남은 작업이다.
+- APK 선택, decompile option, 자동 decompile 후 비교 workflow를 추가했다.
+- smali 상세 diff viewer, 취소, 설정 저장, cache 진단은 남은 작업이다.
 
 ## Milestone 6: Cache와 Scale
 

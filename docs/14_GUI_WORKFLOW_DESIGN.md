@@ -36,6 +36,20 @@ Milestone 5의 목적은 core에 구현된 decompile, folder compare, smali-awar
 - decompile 실행과 log 표시
 - decompile output을 compare input으로 자동 연결
 
+현재 구현 범위:
+
+- left/right 각각 APK 또는 folder를 선택할 수 있다.
+- APK 입력은 `run_decompile` 실행 후 output directory를 folder compare 입력으로 사용한다.
+- full mode에서는 `apktool` 또는 `apkeditor`를 선택할 수 있다.
+- fast smali mode에서는 backend 정책에 따라 `baksmali`가 사용된다.
+- resource/assets/debug/jobs/force output 옵션을 GUI에서 설정한다.
+
+남은 범위:
+
+- 장기 작업의 background progress event stream
+- decompile/compare 취소
+- 마지막 경로와 옵션 저장
+
 ### 3단계: 상세 diff 워크플로우
 
 - changed smali 파일 선택 시 `compare_smali_files` 호출
@@ -47,9 +61,10 @@ Milestone 5의 목적은 core에 구현된 decompile, folder compare, smali-awar
 ```text
 topbar
 input row
-  left folder picker
-  right folder picker
+  left APK/folder picker
+  right APK/folder picker
 option row
+  decompile mode/tool/resources/assets/debug/jobs/force
   hash mode segmented control
   include unchanged checkbox
   compare button
@@ -68,6 +83,11 @@ AppState
   environment
   leftPath
   rightPath
+  leftInputKind
+  rightInputKind
+  decompileMode
+  decompileTool
+  decompileOutputRoot
   hashMode
   includeUnchanged
   activeFilter
@@ -81,9 +101,10 @@ AppState
 ## 검증 기준
 
 - 폴더를 선택할 수 있다.
+- APK를 선택할 수 있다.
+- APK 입력이 포함된 경우 디컴파일 output directory를 비교 입력으로 사용한다.
 - 비교 버튼이 left/right path가 있을 때만 활성화된다.
 - 비교 결과 summary가 표시된다.
 - added/deleted/changed/unchanged filter가 동작한다.
 - 결과 항목을 선택하면 상세 metadata가 표시된다.
 - backend error가 화면에 표시된다.
-

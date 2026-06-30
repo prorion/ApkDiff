@@ -36,3 +36,7 @@
 - compare summary, 상태 filter, 결과 목록, 선택 항목 metadata, log/error panel을 추가했다.
 - 일반 브라우저 preview에서는 Tauri command를 호출하지 않도록 fallback을 추가해 GUI 레이아웃 검증이 가능하게 했다.
 - Milestone 5의 현재 완료 범위를 folder compare workflow로 한정해 로드맵과 검토 문서에 기록했다.
+- GUI 입력 패널을 APK/folder 겸용으로 확장했다.
+- APK 입력이 포함된 경우 `run_decompile`을 먼저 실행하고, 생성된 output directory를 `compare_folders` 입력으로 자동 연결했다.
+- decompile mode, tool, resource/assets/debug 포함 여부, jobs, force output, output root 옵션을 GUI에 추가했다.
+- APK/decompile GUI workflow의 현재 한계와 검증 범위를 별도 검토 문서에 기록했다.
