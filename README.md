@@ -16,3 +16,5 @@ ApkDiff는 APK 디컴파일 결과를 빠르게 비교하기 위한 Windows/Linu
 - [Milestone 3 완료 검토](docs/11_MILESTONE_3_REVIEW.md)
 - [Smali-aware Diff 설계](docs/12_SMALI_AWARE_DIFF_DESIGN.md)
 - [Milestone 4 완료 검토](docs/13_MILESTONE_4_REVIEW.md)
+- [GUI 비교 워크플로우 설계](docs/14_GUI_WORKFLOW_DESIGN.md)
+- [GUI 폴더 비교 검토](docs/15_GUI_FOLDER_COMPARE_REVIEW.md)

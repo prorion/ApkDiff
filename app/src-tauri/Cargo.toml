@@ -16,5 +16,5 @@ apkdiff-core = { path = "../../crates/apkdiff-core" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.11.3", features = [] }
+tauri-plugin-dialog = "2.7.1"
 tauri-plugin-opener = "2.5.4"
-

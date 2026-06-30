@@ -1,6 +1,6 @@
 # 로드맵
 
-마지막 갱신: 2026-06-29
+마지막 갱신: 2026-06-30
 
 ## Milestone 0: 설계 기준선
 
@@ -124,20 +124,28 @@
 
 작업:
 
-- [ ] left/right APK 또는 folder input 선택
+- [x] left/right folder input 선택
+- [ ] left/right APK input 선택과 decompile output 자동 연결
 - [ ] decompile option control 추가
-- [ ] compare progress 표시
-- [ ] filter 가능한 folder/file result list 추가
+- [x] folder compare option control 추가
+- [x] compare 실행 상태 표시
+- [x] filter 가능한 folder/file result list 추가
 - [ ] lazy diff viewer 추가
-- [ ] error/log panel 추가
+- [x] error/log panel 추가
 - [ ] compare/decompile 취소 버튼 추가
 - [ ] 마지막 사용 옵션과 경로 저장
-- [ ] tool/cache 상태를 확인할 수 있는 설정 또는 진단 화면 추가
+- [x] tool 상태 표시 패널 추가
+- [ ] cache 상태를 확인할 수 있는 설정 또는 진단 화면 추가
 
 완료 기준:
 
 - 사용자가 GUI에서 두 APK를 비교하고 변경 파일을 확인할 수 있다.
 - 실패/취소/재실행 흐름이 GUI에서 끊기지 않는다.
+
+비고:
+
+- 현재 완료된 범위는 decompile된 folder를 직접 선택해 비교하는 1단계 GUI workflow다.
+- APK 선택, decompile option, 자동 decompile 후 비교, smali 상세 diff viewer는 남은 작업이다.
 
 ## Milestone 6: Cache와 Scale
 

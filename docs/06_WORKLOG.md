@@ -30,3 +30,9 @@
 - debug info line 제외 옵션과 malformed smali fallback 결과를 구현했다.
 - CLI `smali-diff` 명령과 Tauri backend `compare_smali_files` command를 추가했다.
 - 작은 smali fixture로 method-level summary와 line range를 검증했다.
+- Milestone 5 구현 전에 GUI 비교 워크플로우를 폴더 비교, APK/decompile, 상세 diff 단계로 나누어 문서화했다.
+- Tauri dialog plugin을 연결하고 left/right folder 선택 UI를 추가했다.
+- GUI에서 hash policy, unchanged 포함 여부를 설정해 `compare_folders` backend command를 호출하도록 연결했다.
+- compare summary, 상태 filter, 결과 목록, 선택 항목 metadata, log/error panel을 추가했다.
+- 일반 브라우저 preview에서는 Tauri command를 호출하지 않도록 fallback을 추가해 GUI 레이아웃 검증이 가능하게 했다.
+- Milestone 5의 현재 완료 범위를 folder compare workflow로 한정해 로드맵과 검토 문서에 기록했다.
