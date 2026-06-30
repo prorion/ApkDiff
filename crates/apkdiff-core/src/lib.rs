@@ -4,6 +4,7 @@ use serde::Serialize;
 
 pub mod decompile;
 pub mod folder_compare;
+pub mod line_diff;
 pub mod smali_diff;
 
 pub const TOOL_DIR_NAME: &str = "smali_tools";

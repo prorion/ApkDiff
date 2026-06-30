@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use anyhow::Result;
 use apkdiff_core::decompile::{DecompileMode, DecompileOptions, DecompileTool};
 use apkdiff_core::folder_compare::{CompareOptions, HashMode, ScanOptions};
+use apkdiff_core::line_diff::{LineDiffOptions, LineSelection};
 use apkdiff_core::smali_diff::SmaliCompareOptions;
 use clap::{Parser, Subcommand, ValueEnum};
 
@@ -86,6 +87,21 @@ enum Command {
         /// debug info line을 비교에서 제외한다.
         #[arg(long)]
         ignore_debug_info: bool,
+    },
+    /// 두 파일의 line range를 side-by-side row로 비교한다.
+    LineDiff {
+        /// 왼쪽 파일
+        #[arg(long)]
+        left: PathBuf,
+        /// 오른쪽 파일
+        #[arg(long)]
+        right: PathBuf,
+        /// 왼쪽 line range. 예: 10-30
+        #[arg(long)]
+        left_range: Option<String>,
+        /// 오른쪽 line range. 예: 10-30
+        #[arg(long)]
+        right_range: Option<String>,
     },
 }
 
@@ -192,9 +208,36 @@ fn main() -> Result<()> {
                 std::process::exit(1);
             }
         }
+        Command::LineDiff {
+            left,
+            right,
+            left_range,
+            right_range,
+        } => {
+            let result = apkdiff_core::line_diff::compare_line_ranges(&LineDiffOptions {
+                left_path: left,
+                right_path: right,
+                left_range: parse_line_range(left_range.as_deref())?,
+                right_range: parse_line_range(right_range.as_deref())?,
+            })?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
+        }
     }
 
     Ok(())
+}
+
+fn parse_line_range(value: Option<&str>) -> Result<Option<LineSelection>> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let Some((start, end)) = value.split_once('-') else {
+        anyhow::bail!("line range는 start-end 형식이어야 합니다: {value}");
+    };
+    Ok(Some(LineSelection {
+        start: start.parse()?,
+        end: end.parse()?,
+    }))
 }
 
 impl From<CliDecompileMode> for DecompileMode {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 
@@ -128,12 +128,41 @@ type SmaliCompareResult = {
   right: SmaliFileSummary | null;
 };
 
+type LineDiffStatus = 'equal' | 'changed' | 'added' | 'deleted';
+
+type LineDiffSummary = {
+  equal: number;
+  changed: number;
+  added: number;
+  deleted: number;
+};
+
+type LineDiffRow = {
+  status: LineDiffStatus;
+  left_line: number | null;
+  right_line: number | null;
+  left_text: string | null;
+  right_text: string | null;
+};
+
+type LineDiffResult = {
+  rows: LineDiffRow[];
+  summary: LineDiffSummary;
+};
+
 type SmaliDetailState =
   | { state: 'idle'; message: string }
   | { state: 'unsupported'; message: string }
   | { state: 'loading'; path: string }
   | { state: 'ready'; path: string; result: SmaliCompareResult }
   | { state: 'error'; path: string; message: string };
+
+type LineDiffState =
+  | { state: 'idle'; message: string }
+  | { state: 'unsupported'; message: string }
+  | { state: 'loading'; signature: string }
+  | { state: 'ready'; signature: string; result: LineDiffResult }
+  | { state: 'error'; signature: string; message: string };
 
 type LogEntry = {
   level: 'info' | 'warning' | 'error';
@@ -162,6 +191,13 @@ const smaliStatusLabels: Record<SmaliDiffStatus, string> = {
   changed: '변경',
   unchanged: '동일',
   error: '오류',
+};
+
+const lineStatusLabels: Record<LineDiffStatus, string> = {
+  equal: '동일',
+  changed: '변경',
+  added: '추가',
+  deleted: '삭제',
 };
 
 const hashModeLabels: Record<HashMode, string> = {
@@ -213,6 +249,12 @@ export function App() {
     state: 'idle',
     message: 'smali 파일을 선택하면 method-level diff가 표시됩니다.',
   });
+  const [lineDiff, setLineDiff] = useState<LineDiffState>({
+    state: 'idle',
+    message: 'method를 선택하면 해당 범위의 line diff가 표시됩니다.',
+  });
+  const [selectedMethodSignature, setSelectedMethodSignature] = useState<string | null>(null);
+  const lineDiffRequestId = useRef(0);
   const [isRunning, setIsRunning] = useState(false);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -256,6 +298,7 @@ export function App() {
         state: 'idle',
         message: 'smali 파일을 선택하면 method-level diff가 표시됩니다.',
       });
+      resetLineDiff();
       return;
     }
 
@@ -264,6 +307,7 @@ export function App() {
         state: 'unsupported',
         message: smaliUnsupportedReason(selectedDiff),
       });
+      resetLineDiff();
       return;
     }
 
@@ -272,11 +316,13 @@ export function App() {
         state: 'unsupported',
         message: 'smali 상세 diff는 Tauri 앱 실행 환경에서 사용할 수 있습니다.',
       });
+      resetLineDiff();
       return;
     }
 
     let cancelled = false;
     setSmaliDetail({ state: 'loading', path: selectedDiff.relative_path });
+    resetLineDiff();
 
     invoke<SmaliCompareResult>('compare_smali_files', {
       options: {
@@ -314,8 +360,61 @@ export function App() {
   const needsDecompile = sides.some((side) => inputs[side].kind === 'apk');
   const canRun = sides.every((side) => inputs[side].path.length > 0) && (!needsDecompile || outputRoot.length > 0) && !isRunning;
 
+  function resetLineDiff() {
+    lineDiffRequestId.current += 1;
+    setSelectedMethodSignature(null);
+    setLineDiff({
+      state: 'idle',
+      message: 'method를 선택하면 해당 범위의 line diff가 표시됩니다.',
+    });
+  }
+
   function appendLogs(entries: LogEntry[]) {
     setLogs((current) => [...current, ...entries]);
+  }
+
+  async function runLineDiff(method: MethodDiff, result: SmaliCompareResult) {
+    setSelectedMethodSignature(method.signature);
+
+    if (!result.left || !result.right || !method.left_range || !method.right_range) {
+      setLineDiff({
+        state: 'unsupported',
+        message: '양쪽 line range가 있는 method만 line diff를 열 수 있습니다.',
+      });
+      return;
+    }
+    if (!isTauriRuntime()) {
+      setLineDiff({
+        state: 'unsupported',
+        message: 'line diff는 Tauri 앱 실행 환경에서 사용할 수 있습니다.',
+      });
+      return;
+    }
+
+    setLineDiff({ state: 'loading', signature: method.signature });
+    const requestId = lineDiffRequestId.current + 1;
+    lineDiffRequestId.current = requestId;
+    try {
+      const diff = await invoke<LineDiffResult>('compare_line_ranges', {
+        options: {
+          left_path: result.left.path,
+          right_path: result.right.path,
+          left_range: method.left_range,
+          right_range: method.right_range,
+        },
+      });
+      if (lineDiffRequestId.current !== requestId) {
+        return;
+      }
+      setLineDiff({ state: 'ready', signature: method.signature, result: diff });
+    } catch (reason) {
+      if (lineDiffRequestId.current !== requestId) {
+        return;
+      }
+      const message = toMessage(reason);
+      setLineDiff({ state: 'error', signature: method.signature, message });
+      appendLogs([{ level: 'error', message: `line diff 실패: ${message}` }]);
+    }
   }
 
   function updateInputKind(side: Side, kind: InputKind) {
@@ -380,6 +479,7 @@ export function App() {
       state: 'idle',
       message: 'smali 파일을 선택하면 method-level diff가 표시됩니다.',
     });
+    resetLineDiff();
     setCompareResult(null);
     setLogs([{ level: 'info', message: '비교 워크플로우 시작' }]);
 
@@ -626,7 +726,12 @@ export function App() {
           {error ? <p className="error">{error}</p> : null}
           <SummaryPanel summary={compareResult?.summary ?? null} />
           <SelectedDiffPanel diff={selectedDiff} />
-          <SmaliDetailPanel detail={smaliDetail} />
+          <SmaliDetailPanel
+            detail={smaliDetail}
+            lineDiff={lineDiff}
+            selectedMethodSignature={selectedMethodSignature}
+            onMethodSelect={runLineDiff}
+          />
           <LogPanel logs={logs} />
           {environment ? <EnvironmentPanel environment={environment} /> : null}
         </section>
@@ -790,7 +895,17 @@ function MetadataRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-function SmaliDetailPanel({ detail }: { detail: SmaliDetailState }) {
+function SmaliDetailPanel({
+  detail,
+  lineDiff,
+  selectedMethodSignature,
+  onMethodSelect,
+}: {
+  detail: SmaliDetailState;
+  lineDiff: LineDiffState;
+  selectedMethodSignature: string | null;
+  onMethodSelect: (method: MethodDiff, result: SmaliCompareResult) => void;
+}) {
   return (
     <section className="section-block">
       <h2>Smali Detail</h2>
@@ -799,12 +914,27 @@ function SmaliDetailPanel({ detail }: { detail: SmaliDetailState }) {
       ) : null}
       {detail.state === 'loading' ? <div className="empty-inline">method-level diff 계산 중: {detail.path}</div> : null}
       {detail.state === 'error' ? <p className="inline-error">{detail.message}</p> : null}
-      {detail.state === 'ready' ? <SmaliResultView result={detail.result} /> : null}
+      {detail.state === 'ready' ? (
+        <SmaliResultView
+          result={detail.result}
+          selectedMethodSignature={selectedMethodSignature}
+          onMethodSelect={(method) => onMethodSelect(method, detail.result)}
+        />
+      ) : null}
+      <LineDiffPanel diff={lineDiff} />
     </section>
   );
 }
 
-function SmaliResultView({ result }: { result: SmaliCompareResult }) {
+function SmaliResultView({
+  result,
+  selectedMethodSignature,
+  onMethodSelect,
+}: {
+  result: SmaliCompareResult;
+  selectedMethodSignature: string | null;
+  onMethodSelect: (method: MethodDiff) => void;
+}) {
   const visibleMethods = result.methods.filter((method) => method.status !== 'unchanged');
   const methods = visibleMethods.length > 0 ? visibleMethods : result.methods.slice(0, 30);
 
@@ -829,14 +959,56 @@ function SmaliResultView({ result }: { result: SmaliCompareResult }) {
       ) : (
         <div className="method-list">
           {methods.map((method) => (
-            <div className="method-row" key={`${method.status}:${method.signature}`}>
+            <button
+              type="button"
+              className={selectedMethodSignature === method.signature ? 'method-row selected' : 'method-row'}
+              key={`${method.status}:${method.signature}`}
+              disabled={!method.left_range || !method.right_range}
+              onClick={() => onMethodSelect(method)}
+            >
               <span className={`status-badge ${method.status}`}>{smaliStatusLabels[method.status]}</span>
               <code>{method.signature}</code>
               <span>{rangeText(method.left_range, method.right_range)}</span>
-            </div>
+            </button>
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function LineDiffPanel({ diff }: { diff: LineDiffState }) {
+  return (
+    <div className="line-diff-block">
+      <h3>Line Diff</h3>
+      {diff.state === 'idle' || diff.state === 'unsupported' ? <div className="empty-inline">{diff.message}</div> : null}
+      {diff.state === 'loading' ? <div className="empty-inline">line diff 계산 중: {diff.signature}</div> : null}
+      {diff.state === 'error' ? <p className="inline-error">{diff.message}</p> : null}
+      {diff.state === 'ready' ? <LineDiffRows diff={diff.result} /> : null}
+    </div>
+  );
+}
+
+function LineDiffRows({ diff }: { diff: LineDiffResult }) {
+  return (
+    <div className="line-diff">
+      <div className="line-diff-summary">
+        <span>변경 {diff.summary.changed}</span>
+        <span>추가 {diff.summary.added}</span>
+        <span>삭제 {diff.summary.deleted}</span>
+        <span>동일 {diff.summary.equal}</span>
+      </div>
+      <div className="line-diff-table">
+        {diff.rows.map((row, index) => (
+          <div className={`line-row ${row.status}`} key={`${index}:${row.left_line ?? '-'}:${row.right_line ?? '-'}`}>
+            <span className="line-number">{row.left_line ?? ''}</span>
+            <code>{row.left_text ?? ''}</code>
+            <span className="line-number">{row.right_line ?? ''}</span>
+            <code>{row.right_text ?? ''}</code>
+            <span className={`status-badge ${row.status}`}>{lineStatusLabels[row.status]}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -131,7 +131,7 @@
 - [x] compare 실행 상태 표시
 - [x] filter 가능한 folder/file result list 추가
 - [x] smali method-level detail viewer 추가
-- [ ] lazy line diff viewer 추가
+- [x] lazy line diff viewer 추가
 - [x] error/log panel 추가
 - [ ] compare/decompile 취소 버튼 추가
 - [ ] 마지막 사용 옵션과 경로 저장
@@ -148,7 +148,8 @@
 - 현재 완료된 범위는 decompile된 folder를 직접 선택해 비교하는 1단계 GUI workflow다.
 - APK 선택, decompile option, 자동 decompile 후 비교 workflow를 추가했다.
 - smali method-level detail viewer를 추가했다.
-- lazy line diff viewer, 취소, 설정 저장, cache 진단은 남은 작업이다.
+- lazy line diff viewer를 추가했다.
+- 취소, 설정 저장, cache 진단은 남은 작업이다.
 
 ## Milestone 6: Cache와 Scale
 

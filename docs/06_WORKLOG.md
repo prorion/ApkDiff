@@ -43,3 +43,7 @@
 - GUI 결과 목록에서 양쪽에 존재하는 `.smali` 파일을 선택하면 `compare_smali_files`를 호출하도록 연결했다.
 - smali method summary, class status, method별 added/deleted/changed 목록과 line range를 상세 패널에 표시했다.
 - smali parser fallback과 unsupported item 상태를 GUI에서 끊기지 않게 표시하도록 정리했다.
+- 작업 완료 전 코드 자체 검수를 필수로 수행하고 검토 문서에 남기는 규칙을 개발 규칙에 추가했다.
+- core에 range 기반 `line_diff` 모듈을 추가하고 CLI/Tauri command로 노출했다.
+- GUI에서 smali method row를 선택하면 해당 method range만 lazy line diff로 계산해 side-by-side viewer에 표시하도록 연결했다.
+- line diff 구현과 GUI 연결 코드에 대해 설계 경계, 오류 처리, 성능 범위, 테스트 관점의 자체 검수를 수행했다.

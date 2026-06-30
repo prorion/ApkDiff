@@ -356,7 +356,8 @@ button:disabled {
 }
 
 .status-dot.unchanged,
-.status-badge.unchanged {
+.status-badge.unchanged,
+.status-badge.equal {
   background: #e5e7eb;
   color: #4b5563;
 }
@@ -485,13 +486,22 @@ button:disabled {
 }
 
 .method-row {
+  width: 100%;
   min-height: 34px;
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr) 112px;
   gap: 8px;
   align-items: center;
   padding: 6px 10px;
+  text-align: left;
+  background: #ffffff;
+  border: 0;
   border-bottom: 1px solid #edf0f4;
+}
+
+.method-row:hover,
+.method-row.selected {
+  background: #eef5ff;
 }
 
 .method-row:last-child {
@@ -506,6 +516,85 @@ button:disabled {
 
 .method-row > span:last-child {
   color: #657083;
+  font-family: Consolas, ui-monospace, monospace;
+  font-size: 12px;
+  text-align: right;
+}
+
+.line-diff-block {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e6ed;
+}
+
+.line-diff-block h3 {
+  margin: 0;
+  color: #263244;
+  font-size: 14px;
+}
+
+.line-diff {
+  display: grid;
+  gap: 8px;
+}
+
+.line-diff-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: #657083;
+  font-size: 12px;
+}
+
+.line-diff-summary span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f4f8;
+}
+
+.line-diff-table {
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid #d9dde5;
+  border-radius: 6px;
+}
+
+.line-row {
+  min-width: 760px;
+  display: grid;
+  grid-template-columns: 48px minmax(260px, 1fr) 48px minmax(260px, 1fr) 58px;
+  gap: 8px;
+  align-items: start;
+  padding: 5px 8px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.line-row:last-child {
+  border-bottom: 0;
+}
+
+.line-row.changed {
+  background: #fff9e8;
+}
+
+.line-row.added {
+  background: #effdf4;
+}
+
+.line-row.deleted {
+  background: #fff1f1;
+}
+
+.line-row code {
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+
+.line-number {
+  color: #7a8496;
   font-family: Consolas, ui-monospace, monospace;
   font-size: 12px;
   text-align: right;
@@ -608,11 +697,13 @@ code {
   .content-grid,
   .summary-grid,
   .method-summary,
-  .method-row {
+  .method-row,
+  .line-row {
     grid-template-columns: 1fr;
   }
 
-  .method-row > span:last-child {
+  .method-row > span:last-child,
+  .line-number {
     text-align: left;
   }
 

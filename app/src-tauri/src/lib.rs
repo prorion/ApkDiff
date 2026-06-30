@@ -1,5 +1,6 @@
 use apkdiff_core::decompile::{DecompileOptions, DecompilePlan, DecompileResult};
 use apkdiff_core::folder_compare::{CompareOptions, CompareResult};
+use apkdiff_core::line_diff::{LineDiffOptions, LineDiffResult};
 use apkdiff_core::smali_diff::{SmaliCompareOptions, SmaliCompareResult};
 
 #[tauri::command]
@@ -27,6 +28,11 @@ fn compare_smali_files(options: SmaliCompareOptions) -> SmaliCompareResult {
     apkdiff_core::smali_diff::compare_smali_files(&options)
 }
 
+#[tauri::command]
+fn compare_line_ranges(options: LineDiffOptions) -> Result<LineDiffResult, String> {
+    apkdiff_core::line_diff::compare_line_ranges(&options).map_err(|error| error.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -37,7 +43,8 @@ pub fn run() {
             decompile_plan,
             run_decompile,
             compare_folders,
-            compare_smali_files
+            compare_smali_files,
+            compare_line_ranges
         ])
         .run(tauri::generate_context!())
         .expect("failed to run ApkDiff application");
