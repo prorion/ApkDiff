@@ -56,6 +56,19 @@ Milestone 5의 목적은 core에 구현된 decompile, folder compare, smali-awar
 - method-level summary 표시
 - lazy line diff viewer 연결
 
+현재 구현 범위:
+
+- folder compare 결과에서 양쪽에 존재하는 `.smali` 파일을 선택하면 `compare_smali_files`를 호출한다.
+- method-level added/deleted/changed/unchanged summary를 표시한다.
+- 변경 method 목록과 left/right line range를 표시한다.
+- parser fallback 사유를 상세 패널과 log에 표시한다.
+
+남은 범위:
+
+- method line range를 실제 line diff viewer로 열기
+- syntax highlighting
+- 대형 method 목록 virtualization
+
 ## UI 구조
 
 ```text
@@ -73,6 +86,7 @@ content
   detail panel
     summary
     selected item metadata
+    smali method-level detail
     logs/errors
 ```
 
@@ -93,6 +107,7 @@ AppState
   activeFilter
   compareResult
   selectedPath
+  smaliDetail
   isRunning
   logs
   error
@@ -107,4 +122,5 @@ AppState
 - 비교 결과 summary가 표시된다.
 - added/deleted/changed/unchanged filter가 동작한다.
 - 결과 항목을 선택하면 상세 metadata가 표시된다.
+- 양쪽에 존재하는 `.smali` 파일을 선택하면 method-level summary가 표시된다.
 - backend error가 화면에 표시된다.

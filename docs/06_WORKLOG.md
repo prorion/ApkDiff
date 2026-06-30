@@ -40,3 +40,6 @@
 - APK 입력이 포함된 경우 `run_decompile`을 먼저 실행하고, 생성된 output directory를 `compare_folders` 입력으로 자동 연결했다.
 - decompile mode, tool, resource/assets/debug 포함 여부, jobs, force output, output root 옵션을 GUI에 추가했다.
 - APK/decompile GUI workflow의 현재 한계와 검증 범위를 별도 검토 문서에 기록했다.
+- GUI 결과 목록에서 양쪽에 존재하는 `.smali` 파일을 선택하면 `compare_smali_files`를 호출하도록 연결했다.
+- smali method summary, class status, method별 added/deleted/changed 목록과 line range를 상세 패널에 표시했다.
+- smali parser fallback과 unsupported item 상태를 GUI에서 끊기지 않게 표시하도록 정리했다.

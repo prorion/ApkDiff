@@ -89,6 +89,52 @@ type DecompileResult = {
   failure_hint: string | null;
 };
 
+type SmaliDiffStatus = 'added' | 'deleted' | 'changed' | 'unchanged' | 'error';
+
+type LineRange = {
+  start: number;
+  end: number;
+};
+
+type SmaliMethodSummary = {
+  added: number;
+  deleted: number;
+  changed: number;
+  unchanged: number;
+};
+
+type MethodDiff = {
+  signature: string;
+  status: SmaliDiffStatus;
+  left_range: LineRange | null;
+  right_range: LineRange | null;
+};
+
+type SmaliFileSummary = {
+  path: string;
+  class_hash: string;
+  header_hash: string;
+  field_hash: string;
+  method_count: number;
+};
+
+type SmaliCompareResult = {
+  success: boolean;
+  fallback_reason: string | null;
+  class_status: SmaliDiffStatus;
+  method_summary: SmaliMethodSummary;
+  methods: MethodDiff[];
+  left: SmaliFileSummary | null;
+  right: SmaliFileSummary | null;
+};
+
+type SmaliDetailState =
+  | { state: 'idle'; message: string }
+  | { state: 'unsupported'; message: string }
+  | { state: 'loading'; path: string }
+  | { state: 'ready'; path: string; result: SmaliCompareResult }
+  | { state: 'error'; path: string; message: string };
+
 type LogEntry = {
   level: 'info' | 'warning' | 'error';
   message: string;
@@ -107,6 +153,14 @@ const statusLabels: Record<DiffStatus, string> = {
   changed: '변경',
   unchanged: '동일',
   moved_or_renamed_candidate: '이동 후보',
+  error: '오류',
+};
+
+const smaliStatusLabels: Record<SmaliDiffStatus, string> = {
+  added: '추가',
+  deleted: '삭제',
+  changed: '변경',
+  unchanged: '동일',
   error: '오류',
 };
 
@@ -155,6 +209,10 @@ export function App() {
   const [activeFilter, setActiveFilter] = useState<DiffStatus | 'all'>('all');
   const [compareResult, setCompareResult] = useState<CompareResult | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [smaliDetail, setSmaliDetail] = useState<SmaliDetailState>({
+    state: 'idle',
+    message: 'smali 파일을 선택하면 method-level diff가 표시됩니다.',
+  });
   const [isRunning, setIsRunning] = useState(false);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -191,6 +249,67 @@ export function App() {
     }
     return compareResult.results.find((result) => result.relative_path === selectedPath) ?? null;
   }, [compareResult, selectedPath]);
+
+  useEffect(() => {
+    if (!selectedDiff) {
+      setSmaliDetail({
+        state: 'idle',
+        message: 'smali 파일을 선택하면 method-level diff가 표시됩니다.',
+      });
+      return;
+    }
+
+    if (!isSmaliComparable(selectedDiff)) {
+      setSmaliDetail({
+        state: 'unsupported',
+        message: smaliUnsupportedReason(selectedDiff),
+      });
+      return;
+    }
+
+    if (!isTauriRuntime()) {
+      setSmaliDetail({
+        state: 'unsupported',
+        message: 'smali 상세 diff는 Tauri 앱 실행 환경에서 사용할 수 있습니다.',
+      });
+      return;
+    }
+
+    let cancelled = false;
+    setSmaliDetail({ state: 'loading', path: selectedDiff.relative_path });
+
+    invoke<SmaliCompareResult>('compare_smali_files', {
+      options: {
+        left_path: selectedDiff.left.absolute_path,
+        right_path: selectedDiff.right.absolute_path,
+        include_debug_info: includeDebugInfo,
+      },
+    })
+      .then((result) => {
+        if (cancelled) {
+          return;
+        }
+        setSmaliDetail({ state: 'ready', path: selectedDiff.relative_path, result });
+        if (!result.success && result.fallback_reason) {
+          setLogs((current) => [
+            ...current,
+            { level: 'warning', message: `smali fallback: ${result.fallback_reason}` },
+          ]);
+        }
+      })
+      .catch((reason: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        const message = toMessage(reason);
+        setSmaliDetail({ state: 'error', path: selectedDiff.relative_path, message });
+        setLogs((current) => [...current, { level: 'error', message: `smali diff 실패: ${message}` }]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [includeDebugInfo, selectedDiff]);
 
   const needsDecompile = sides.some((side) => inputs[side].kind === 'apk');
   const canRun = sides.every((side) => inputs[side].path.length > 0) && (!needsDecompile || outputRoot.length > 0) && !isRunning;
@@ -257,6 +376,10 @@ export function App() {
     setIsRunning(true);
     setError(null);
     setSelectedPath(null);
+    setSmaliDetail({
+      state: 'idle',
+      message: 'smali 파일을 선택하면 method-level diff가 표시됩니다.',
+    });
     setCompareResult(null);
     setLogs([{ level: 'info', message: '비교 워크플로우 시작' }]);
 
@@ -503,6 +626,7 @@ export function App() {
           {error ? <p className="error">{error}</p> : null}
           <SummaryPanel summary={compareResult?.summary ?? null} />
           <SelectedDiffPanel diff={selectedDiff} />
+          <SmaliDetailPanel detail={smaliDetail} />
           <LogPanel logs={logs} />
           {environment ? <EnvironmentPanel environment={environment} /> : null}
         </section>
@@ -666,6 +790,57 @@ function MetadataRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+function SmaliDetailPanel({ detail }: { detail: SmaliDetailState }) {
+  return (
+    <section className="section-block">
+      <h2>Smali Detail</h2>
+      {detail.state === 'idle' || detail.state === 'unsupported' ? (
+        <div className="empty-inline">{detail.message}</div>
+      ) : null}
+      {detail.state === 'loading' ? <div className="empty-inline">method-level diff 계산 중: {detail.path}</div> : null}
+      {detail.state === 'error' ? <p className="inline-error">{detail.message}</p> : null}
+      {detail.state === 'ready' ? <SmaliResultView result={detail.result} /> : null}
+    </section>
+  );
+}
+
+function SmaliResultView({ result }: { result: SmaliCompareResult }) {
+  const visibleMethods = result.methods.filter((method) => method.status !== 'unchanged');
+  const methods = visibleMethods.length > 0 ? visibleMethods : result.methods.slice(0, 30);
+
+  return (
+    <div className="smali-detail">
+      {!result.success && result.fallback_reason ? (
+        <p className="inline-warning">parser fallback: {result.fallback_reason}</p>
+      ) : null}
+      <div className="summary-grid method-summary">
+        <SummaryItem label="Changed" value={result.method_summary.changed} />
+        <SummaryItem label="Added" value={result.method_summary.added} />
+        <SummaryItem label="Deleted" value={result.method_summary.deleted} />
+        <SummaryItem label="Unchanged" value={result.method_summary.unchanged} />
+      </div>
+      <div className="metadata smali-file-summary">
+        <MetadataRow label="Class" value={smaliStatusLabels[result.class_status]} />
+        <MetadataRow label="Left methods" value={String(result.left?.method_count ?? 0)} />
+        <MetadataRow label="Right methods" value={String(result.right?.method_count ?? 0)} />
+      </div>
+      {methods.length === 0 ? (
+        <div className="empty-inline">method 변경이 없습니다.</div>
+      ) : (
+        <div className="method-list">
+          {methods.map((method) => (
+            <div className="method-row" key={`${method.status}:${method.signature}`}>
+              <span className={`status-badge ${method.status}`}>{smaliStatusLabels[method.status]}</span>
+              <code>{method.signature}</code>
+              <span>{rangeText(method.left_range, method.right_range)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function LogPanel({ logs }: { logs: LogEntry[] }) {
   return (
     <section className="section-block">
@@ -737,6 +912,36 @@ function entryDescription(entry: FileEntry | null) {
   return `${entry.kind}, ${entry.size.toLocaleString()} bytes`;
 }
 
+function isSmaliComparable(diff: PathDiff): diff is PathDiff & { left: FileEntry; right: FileEntry } {
+  return (
+    diff.left !== null &&
+    diff.right !== null &&
+    diff.left.kind === 'file' &&
+    diff.right.kind === 'file' &&
+    diff.relative_path.toLowerCase().endsWith('.smali') &&
+    (diff.status === 'changed' || diff.status === 'unchanged')
+  );
+}
+
+function smaliUnsupportedReason(diff: PathDiff) {
+  if (!diff.relative_path.toLowerCase().endsWith('.smali')) {
+    return 'smali 파일이 아니므로 method-level diff 대상이 아닙니다.';
+  }
+  if (!diff.left || !diff.right) {
+    return '추가/삭제 파일은 양쪽 파일이 모두 없어 method-level diff를 계산하지 않습니다.';
+  }
+  if (diff.left.kind !== 'file' || diff.right.kind !== 'file') {
+    return '파일 항목만 method-level diff를 계산할 수 있습니다.';
+  }
+  return '이 항목은 method-level diff 대상이 아닙니다.';
+}
+
+function rangeText(left: LineRange | null, right: LineRange | null) {
+  const leftText = left ? `${left.start}-${left.end}` : '-';
+  const rightText = right ? `${right.start}-${right.end}` : '-';
+  return `L ${leftText} / R ${rightText}`;
+}
+
 function sideLabel(side: Side) {
   return side === 'left' ? 'Left' : 'Right';
 }
@@ -755,7 +960,7 @@ function deriveOutputDir(outputRoot: string, side: Side, inputPath: string) {
 
 function baseName(path: string) {
   const parts = path.split(/[\\/]/).filter(Boolean);
-  return parts.at(-1) ?? sideLabel('left');
+  return parts.at(-1) ?? 'input';
 }
 
 function sanitizeName(name: string) {

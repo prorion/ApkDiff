@@ -444,6 +444,73 @@ button:disabled {
   color: #7a8496;
 }
 
+.inline-error,
+.inline-warning {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+
+.inline-error {
+  color: #9b2d20;
+  background: #fdecea;
+}
+
+.inline-warning {
+  color: #8a5a05;
+  background: #fff8db;
+}
+
+.smali-detail {
+  display: grid;
+  gap: 12px;
+}
+
+.method-summary {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.smali-file-summary {
+  padding: 10px;
+  border: 1px solid #d9dde5;
+  border-radius: 6px;
+  background: #fbfcfd;
+}
+
+.method-list {
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid #d9dde5;
+  border-radius: 6px;
+}
+
+.method-row {
+  min-height: 34px;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 112px;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.method-row:last-child {
+  border-bottom: 0;
+}
+
+.method-row code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.method-row > span:last-child {
+  color: #657083;
+  font-family: Consolas, ui-monospace, monospace;
+  font-size: 12px;
+  text-align: right;
+}
+
 .log-list {
   display: grid;
   gap: 6px;
@@ -539,8 +606,14 @@ code {
   .workflow-options,
   .compare-options,
   .content-grid,
-  .summary-grid {
+  .summary-grid,
+  .method-summary,
+  .method-row {
     grid-template-columns: 1fr;
+  }
+
+  .method-row > span:last-child {
+    text-align: left;
   }
 
   .primary-action {
