@@ -30,6 +30,21 @@ type EnvironmentInfo = {
   decompile_modes: DecompileModeInfo[];
 };
 
+type CacheBucketStatus = {
+  name: string;
+  path: string;
+  exists: boolean;
+  file_count: number;
+  total_bytes: number;
+};
+
+type CacheStatus = {
+  root: string;
+  exists: boolean;
+  total_bytes: number;
+  buckets: CacheBucketStatus[];
+};
+
 type HashMode = 'never' | 'changed_candidates' | 'all';
 type DiffStatus = 'added' | 'deleted' | 'changed' | 'unchanged' | 'moved_or_renamed_candidate' | 'error';
 type EntryKind = 'file' | 'directory' | 'symlink' | 'other';
@@ -247,6 +262,7 @@ type PersistedSettings = {
 export function App() {
   const persistedSettings = useMemo(loadPersistedSettings, []);
   const [environment, setEnvironment] = useState<EnvironmentInfo | null>(null);
+  const [cacheStatus, setCacheStatus] = useState<CacheStatus | null>(null);
   const [inputs, setInputs] = useState<Record<Side, CompareInput>>(persistedSettings.inputs ?? initialInputs);
   const [outputRoot, setOutputRoot] = useState(persistedSettings.outputRoot ?? '');
   const [decompileMode, setDecompileMode] = useState<DecompileMode>(persistedSettings.decompileMode ?? 'full');
@@ -286,6 +302,7 @@ export function App() {
       .then((info) => {
         setEnvironment(info);
         setOutputRoot((current) => current || joinPath(info.workspace_root, '.apkdiff', 'decompiled'));
+        refreshCacheStatus();
       })
       .catch((reason: unknown) => {
         setError(toMessage(reason));
@@ -416,6 +433,31 @@ export function App() {
 
   function appendLogs(entries: LogEntry[]) {
     setLogs((current) => [...current, ...entries]);
+  }
+
+  async function refreshCacheStatus() {
+    if (!isTauriRuntime()) {
+      return;
+    }
+    try {
+      setCacheStatus(await invoke<CacheStatus>('cache_status', { root: null }));
+    } catch (reason) {
+      appendLogs([{ level: 'warning', message: `cache 상태 확인 실패: ${toMessage(reason)}` }]);
+    }
+  }
+
+  async function cleanupCache() {
+    if (!isTauriRuntime()) {
+      appendLogs([{ level: 'error', message: 'cache 정리는 Tauri 앱 실행 환경에서 사용할 수 있습니다.' }]);
+      return;
+    }
+    try {
+      const status = await invoke<CacheStatus>('cleanup_cache', { root: null });
+      setCacheStatus(status);
+      appendLogs([{ level: 'info', message: 'cache 정리 완료' }]);
+    } catch (reason) {
+      appendLogs([{ level: 'error', message: `cache 정리 실패: ${toMessage(reason)}` }]);
+    }
   }
 
   function isWorkflowActive(requestId: number) {
@@ -564,6 +606,10 @@ export function App() {
             hash_mode: hashMode,
           },
           include_unchanged: includeUnchanged,
+          cache: {
+            enabled: true,
+            cache_root: null,
+          },
         },
       });
       if (!isWorkflowActive(requestId)) {
@@ -813,7 +859,13 @@ export function App() {
             onMethodSelect={runLineDiff}
           />
           <LogPanel logs={logs} />
-          <DiagnosticPanel environment={environment} outputRoot={outputRoot} />
+          <DiagnosticPanel
+            environment={environment}
+            outputRoot={outputRoot}
+            cacheStatus={cacheStatus}
+            onRefreshCache={refreshCacheStatus}
+            onCleanupCache={cleanupCache}
+          />
         </section>
       </section>
     </main>
@@ -1112,8 +1164,20 @@ function LogPanel({ logs }: { logs: LogEntry[] }) {
   );
 }
 
-function DiagnosticPanel({ environment, outputRoot }: { environment: EnvironmentInfo | null; outputRoot: string }) {
-  const cacheRoot = environment ? joinPath(environment.workspace_root, '.apkdiff') : '-';
+function DiagnosticPanel({
+  environment,
+  outputRoot,
+  cacheStatus,
+  onRefreshCache,
+  onCleanupCache,
+}: {
+  environment: EnvironmentInfo | null;
+  outputRoot: string;
+  cacheStatus: CacheStatus | null;
+  onRefreshCache: () => void;
+  onCleanupCache: () => void;
+}) {
+  const cacheRoot = cacheStatus?.root ?? (environment ? joinPath(environment.workspace_root, '.apkdiff', 'cache') : '-');
   return (
     <section className="section-block environment">
       <h2>진단</h2>
@@ -1122,6 +1186,15 @@ function DiagnosticPanel({ environment, outputRoot }: { environment: Environment
         <MetadataRow label="Cache root" value={cacheRoot} />
         <MetadataRow label="Output root" value={outputRoot || '-'} />
       </div>
+      <div className="diagnostic-actions">
+        <button type="button" className="secondary-action" onClick={onRefreshCache}>
+          cache 새로고침
+        </button>
+        <button type="button" className="secondary-action" onClick={onCleanupCache}>
+          cache 정리
+        </button>
+      </div>
+      {cacheStatus ? <CacheStatusPanel status={cacheStatus} /> : <div className="empty-inline">cache 상태 대기 중</div>}
       <h3>도구 상태</h3>
       {environment ? (
         <div className="tool-table">
@@ -1142,6 +1215,26 @@ function DiagnosticPanel({ environment, outputRoot }: { environment: Environment
         <div className="empty-inline">Tauri 앱 실행 환경에서 tool 상태를 확인할 수 있습니다.</div>
       )}
     </section>
+  );
+}
+
+function CacheStatusPanel({ status }: { status: CacheStatus }) {
+  return (
+    <div className="cache-status">
+      <div className="cache-total">
+        <span>{status.exists ? '사용 가능' : '미생성'}</span>
+        <strong>{formatBytes(status.total_bytes)}</strong>
+      </div>
+      <div className="cache-buckets">
+        {status.buckets.map((bucket) => (
+          <div className="cache-bucket" key={bucket.name}>
+            <strong>{bucket.name}</strong>
+            <span>{bucket.file_count.toLocaleString()} files</span>
+            <code>{formatBytes(bucket.total_bytes)}</code>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -1203,6 +1296,16 @@ function rangeText(left: LineRange | null, right: LineRange | null) {
   const leftText = left ? `${left.start}-${left.end}` : '-';
   const rightText = right ? `${right.start}-${right.end}` : '-';
   return `L ${leftText} / R ${rightText}`;
+}
+
+function formatBytes(value: number) {
+  if (value < 1024) {
+    return `${value} B`;
+  }
+  if (value < 1024 * 1024) {
+    return `${(value / 1024).toFixed(1)} KB`;
+  }
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function sideLabel(side: Side) {

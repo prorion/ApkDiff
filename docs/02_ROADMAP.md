@@ -157,19 +157,25 @@
 
 작업:
 
-- [ ] APK/dex decompile cache 구현
-- [ ] `classes*.dex` CRC/size 기반 cache key 구현
-- [ ] manifest cache 구현
-- [ ] fingerprint cache 구현
-- [ ] cache invalidation rule 추가
-- [ ] performance benchmark 추가
-- [ ] benchmark fixture와 측정 기준 문서화
-- [ ] cache cleanup 정책 구현
+- [x] APK/dex decompile cache 구현
+- [x] `classes*.dex` content hash/size 기반 cache key 구현
+- [x] manifest cache 구현
+- [x] fingerprint cache 구현
+- [x] cache invalidation rule 추가
+- [x] performance benchmark 추가
+- [x] benchmark fixture와 측정 기준 문서화
+- [x] cache cleanup 정책 구현
 
 완료 기준:
 
 - 변경 없는 입력에 대해 재비교 시 불필요한 decompile/hash 작업을 피한다.
 - 성능 개선 여부를 재현 가능한 benchmark로 확인할 수 있다.
+
+비고:
+
+- `classes*.dex` key는 CRC 대신 content hash와 size를 사용한다.
+- decompile cache는 `force=false`이고 output marker가 일치할 때 외부 tool 실행을 건너뛴다.
+- manifest cache invalidation은 파일별 path/kind/size/modified timestamp manifest 기준이다. 동일 size와 timestamp를 강제로 유지한 변경은 hash mode와 사용 환경에 따라 재검토가 필요하다.
 
 ## Milestone 7: 1차 릴리스 안정화
 

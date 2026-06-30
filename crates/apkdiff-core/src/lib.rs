@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+pub mod cache;
 pub mod decompile;
 pub mod folder_compare;
 pub mod line_diff;

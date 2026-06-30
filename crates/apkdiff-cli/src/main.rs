@@ -1,11 +1,14 @@
 use std::path::PathBuf;
+use std::time::Instant;
 
 use anyhow::Result;
+use apkdiff_core::cache::CacheOptions;
 use apkdiff_core::decompile::{DecompileMode, DecompileOptions, DecompileTool};
 use apkdiff_core::folder_compare::{CompareOptions, HashMode, ScanOptions};
 use apkdiff_core::line_diff::{LineDiffOptions, LineSelection};
 use apkdiff_core::smali_diff::SmaliCompareOptions;
 use clap::{Parser, Subcommand, ValueEnum};
+use serde::Serialize;
 
 #[derive(Debug, Parser)]
 #[command(name = "apkdiff")]
@@ -75,6 +78,12 @@ enum Command {
         /// summary만 출력한다.
         #[arg(long)]
         summary_only: bool,
+        /// manifest/fingerprint cache를 사용한다.
+        #[arg(long)]
+        use_cache: bool,
+        /// cache root directory
+        #[arg(long)]
+        cache_root: Option<PathBuf>,
     },
     /// 두 smali 파일을 method 단위로 비교한다.
     SmaliDiff {
@@ -103,6 +112,45 @@ enum Command {
         #[arg(long)]
         right_range: Option<String>,
     },
+    /// cache 상태를 출력한다.
+    CacheStatus {
+        /// cache root directory
+        #[arg(long)]
+        cache_root: Option<PathBuf>,
+    },
+    /// cache directory를 정리한다.
+    CacheClean {
+        /// cache root directory
+        #[arg(long)]
+        cache_root: Option<PathBuf>,
+    },
+    /// APK의 classes*.dex 기반 decompile cache key를 출력한다.
+    DecompileCacheKey {
+        /// 입력 APK 경로
+        #[arg(long)]
+        input: PathBuf,
+    },
+    /// folder compare 성능을 반복 측정한다.
+    BenchCompare {
+        /// 왼쪽 비교 root
+        #[arg(long)]
+        left: PathBuf,
+        /// 오른쪽 비교 root
+        #[arg(long)]
+        right: PathBuf,
+        /// 반복 횟수
+        #[arg(long, default_value_t = 3)]
+        iterations: usize,
+        /// file hash 계산 정책
+        #[arg(long, value_enum, default_value_t = CliHashMode::ChangedCandidates)]
+        hash_mode: CliHashMode,
+        /// manifest/fingerprint cache를 사용한다.
+        #[arg(long)]
+        use_cache: bool,
+        /// cache root directory
+        #[arg(long)]
+        cache_root: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -122,6 +170,14 @@ enum CliHashMode {
     Never,
     ChangedCandidates,
     All,
+}
+
+#[derive(Debug, Serialize)]
+struct BenchCompareResult {
+    iterations: usize,
+    durations_ms: Vec<u128>,
+    average_ms: u128,
+    last_total_results: usize,
 }
 
 fn main() -> Result<()> {
@@ -175,6 +231,8 @@ fn main() -> Result<()> {
             follow_symlinks,
             include_unchanged,
             summary_only,
+            use_cache,
+            cache_root,
         } => {
             let result = apkdiff_core::folder_compare::compare_folders(&CompareOptions {
                 left_root: left,
@@ -185,6 +243,10 @@ fn main() -> Result<()> {
                     hash_mode: hash_mode.into(),
                 },
                 include_unchanged,
+                cache: CacheOptions {
+                    enabled: use_cache,
+                    cache_root,
+                },
             })?;
 
             if summary_only {
@@ -221,6 +283,62 @@ fn main() -> Result<()> {
                 right_range: parse_line_range(right_range.as_deref())?,
             })?;
             println!("{}", serde_json::to_string_pretty(&result)?);
+        }
+        Command::CacheStatus { cache_root } => {
+            let status = apkdiff_core::cache::cache_status(cache_root)?;
+            println!("{}", serde_json::to_string_pretty(&status)?);
+        }
+        Command::CacheClean { cache_root } => {
+            let status = apkdiff_core::cache::cleanup_cache(cache_root)?;
+            println!("{}", serde_json::to_string_pretty(&status)?);
+        }
+        Command::DecompileCacheKey { input } => {
+            let key = apkdiff_core::cache::decompile_cache_key(&input)?;
+            println!("{}", serde_json::to_string_pretty(&key)?);
+        }
+        Command::BenchCompare {
+            left,
+            right,
+            iterations,
+            hash_mode,
+            use_cache,
+            cache_root,
+        } => {
+            if iterations == 0 {
+                anyhow::bail!("iterations는 1 이상이어야 합니다.");
+            }
+
+            let mut durations_ms = Vec::new();
+            let mut last_total_results = 0;
+            for _ in 0..iterations {
+                let started = Instant::now();
+                let result = apkdiff_core::folder_compare::compare_folders(&CompareOptions {
+                    left_root: left.clone(),
+                    right_root: right.clone(),
+                    scan: ScanOptions {
+                        include_hidden: true,
+                        follow_symlinks: false,
+                        hash_mode: hash_mode.into(),
+                    },
+                    include_unchanged: false,
+                    cache: CacheOptions {
+                        enabled: use_cache,
+                        cache_root: cache_root.clone(),
+                    },
+                })?;
+                durations_ms.push(started.elapsed().as_millis());
+                last_total_results = result.summary.total_results;
+            }
+            let average_ms = durations_ms.iter().sum::<u128>() / durations_ms.len() as u128;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&BenchCompareResult {
+                    iterations,
+                    durations_ms,
+                    average_ms,
+                    last_total_results,
+                })?
+            );
         }
     }
 

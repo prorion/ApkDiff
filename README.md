@@ -22,3 +22,4 @@ ApkDiff는 APK 디컴파일 결과를 빠르게 비교하기 위한 Windows/Linu
 - [GUI Smali 상세 Diff 검토](docs/17_GUI_SMALI_DETAIL_REVIEW.md)
 - [GUI Lazy Line Diff 검토](docs/18_GUI_LINE_DIFF_REVIEW.md)
 - [GUI 잔여 워크플로우 검토](docs/19_GUI_WORKFLOW_COMPLETION_REVIEW.md)
+- [Cache와 Scale 검토](docs/20_CACHE_SCALE_REVIEW.md)

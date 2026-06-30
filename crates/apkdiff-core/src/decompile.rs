@@ -132,6 +132,16 @@ pub enum DecompileEventKind {
     Cancelled,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+struct DecompileCacheMarker {
+    key: String,
+    mode: DecompileMode,
+    tool: EffectiveDecompileTool,
+    include_resources: bool,
+    include_assets: bool,
+    include_debug_info: bool,
+}
+
 pub fn plan_decompile(options: &DecompileOptions) -> Result<DecompilePlan> {
     validate_common_options(options)?;
 
@@ -295,6 +305,10 @@ pub fn run_decompile(options: &DecompileOptions) -> Result<DecompileResult> {
     let started = Instant::now();
     let plan = plan_decompile(options)?;
 
+    if let Some(result) = decompile_cache_hit(options, &plan, started.elapsed().as_millis())? {
+        return Ok(result);
+    }
+
     prepare_output_dir(&plan.output_dir, options.force)?;
 
     let mut logs = plan
@@ -351,6 +365,10 @@ pub fn run_decompile(options: &DecompileOptions) -> Result<DecompileResult> {
         },
     });
 
+    if success {
+        write_decompile_cache_marker(options, &plan)?;
+    }
+
     Ok(DecompileResult {
         success,
         mode: plan.mode,
@@ -362,6 +380,74 @@ pub fn run_decompile(options: &DecompileOptions) -> Result<DecompileResult> {
         duration_ms: started.elapsed().as_millis(),
         failure_hint,
     })
+}
+
+fn decompile_cache_hit(
+    options: &DecompileOptions,
+    plan: &DecompilePlan,
+    duration_ms: u128,
+) -> Result<Option<DecompileResult>> {
+    if options.force || !plan.output_dir.is_dir() {
+        return Ok(None);
+    }
+
+    let marker_path = decompile_cache_marker_path(&plan.output_dir);
+    let Ok(bytes) = fs::read(&marker_path) else {
+        return Ok(None);
+    };
+    let Ok(marker) = serde_json::from_slice::<DecompileCacheMarker>(&bytes) else {
+        return Ok(None);
+    };
+
+    if marker == decompile_cache_marker(options, plan)? {
+        return Ok(Some(DecompileResult {
+            success: true,
+            mode: plan.mode.clone(),
+            tool: plan.tool.clone(),
+            input_apk: plan.input_apk.clone(),
+            output_dir: plan.output_dir.clone(),
+            commands: Vec::new(),
+            logs: vec![DecompileLog {
+                level: LogLevel::Info,
+                message: "디컴파일 cache hit".to_string(),
+            }],
+            duration_ms,
+            failure_hint: None,
+        }));
+    }
+
+    Ok(None)
+}
+
+fn write_decompile_cache_marker(options: &DecompileOptions, plan: &DecompilePlan) -> Result<()> {
+    let marker = decompile_cache_marker(options, plan)?;
+    let marker_path = decompile_cache_marker_path(&plan.output_dir);
+    fs::write(&marker_path, serde_json::to_vec_pretty(&marker)?).with_context(|| {
+        format!(
+            "decompile cache marker 쓰기 실패: {}",
+            marker_path.display()
+        )
+    })?;
+    Ok(())
+}
+
+fn decompile_cache_marker(
+    options: &DecompileOptions,
+    plan: &DecompilePlan,
+) -> Result<DecompileCacheMarker> {
+    let key = crate::cache::decompile_cache_key(&plan.input_apk)?.key;
+    Ok(DecompileCacheMarker {
+        key,
+        mode: plan.mode.clone(),
+        tool: plan.tool.clone(),
+        include_resources: options.include_resources,
+        include_assets: options.include_assets,
+        include_debug_info: options.include_debug_info,
+    })
+}
+
+fn decompile_cache_marker_path(output_dir: &Path) -> PathBuf {
+    output_dir.join(".apkdiff-decompile-cache.json")
 }
 
 pub fn command_line(command: &CommandSpec) -> String {

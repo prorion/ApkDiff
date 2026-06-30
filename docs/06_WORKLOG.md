@@ -51,3 +51,8 @@
 - 마지막 입력 경로와 비교/decompile 옵션을 browser local storage에 저장하고 다음 실행 시 복원하도록 했다.
 - 진단 패널에 workspace, cache root, output root, tool 상태를 표시하도록 정리했다.
 - Milestone 5 잔여 GUI 항목에 대해 자체 코드 검수를 수행하고 검토 문서에 기록했다.
+- cache core 모듈을 추가해 cache 상태 조회, cleanup, manifest cache, fingerprint cache, decompile dex key 계산을 구현했다.
+- `CompareOptions`에 optional cache 설정을 추가하고 GUI 비교에서는 manifest/fingerprint cache를 사용하도록 연결했다.
+- `run_decompile`은 `force=false`이고 cache marker가 일치하면 외부 tool 실행 없이 cache hit 결과를 반환하도록 했다.
+- CLI에 `cache-status`, `cache-clean`, `decompile-cache-key`, `bench-compare` 명령을 추가했다.
+- Milestone 6 cache/scale 구현에 대해 자체 코드 검수를 수행하고 검토 문서에 기록했다.

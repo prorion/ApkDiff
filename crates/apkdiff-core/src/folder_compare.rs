@@ -8,12 +8,18 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
+use crate::cache::{
+    CacheOptions, read_fingerprint_cache, scan_manifest_cached, write_fingerprint_cache,
+};
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CompareOptions {
     pub left_root: PathBuf,
     pub right_root: PathBuf,
     pub scan: ScanOptions,
     pub include_unchanged: bool,
+    #[serde(default)]
+    pub cache: CacheOptions,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -157,8 +163,8 @@ pub fn scan_manifest(root: &Path, options: &ScanOptions) -> Result<Manifest> {
 }
 
 pub fn compare_folders(options: &CompareOptions) -> Result<CompareResult> {
-    let mut left = scan_manifest(&options.left_root, &options.scan)?;
-    let mut right = scan_manifest(&options.right_root, &options.scan)?;
+    let mut left = scan_manifest_cached(&options.left_root, &options.scan, &options.cache)?;
+    let mut right = scan_manifest_cached(&options.right_root, &options.scan, &options.cache)?;
 
     if matches!(options.scan.hash_mode, HashMode::All) {
         hash_all_files(&mut left)?;
@@ -167,7 +173,15 @@ pub fn compare_folders(options: &CompareOptions) -> Result<CompareResult> {
 
     let mut results = compare_manifests(&mut left, &mut right, &options.scan.hash_mode)?;
     let move_candidates = move_candidates(&results);
-    let directory_fingerprints = directory_fingerprints(&left, &right);
+    let directory_fingerprints = if let Some(cached) =
+        read_fingerprint_cache(&left, &right, &options.scan, &options.cache)?
+    {
+        cached
+    } else {
+        let fingerprints = directory_fingerprints(&left, &right);
+        write_fingerprint_cache(&left, &right, &options.scan, &fingerprints, &options.cache)?;
+        fingerprints
+    };
     let summary = summarize(&results, move_candidates.len());
 
     if !options.include_unchanged {
@@ -576,6 +590,7 @@ mod tests {
                 ..ScanOptions::default()
             },
             include_unchanged: true,
+            cache: CacheOptions::default(),
         })
         .unwrap();
 
@@ -605,6 +620,7 @@ mod tests {
                 ..ScanOptions::default()
             },
             include_unchanged: false,
+            cache: CacheOptions::default(),
         })
         .unwrap();
 

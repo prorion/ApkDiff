@@ -642,6 +642,53 @@ button:disabled {
   margin-bottom: 14px;
 }
 
+.diagnostic-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.cache-status {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.cache-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border: 1px solid #d9dde5;
+  border-radius: 6px;
+  background: #fbfcfd;
+}
+
+.cache-total span {
+  color: #657083;
+}
+
+.cache-buckets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cache-bucket {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid #d9dde5;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.cache-bucket span {
+  color: #657083;
+  font-size: 12px;
+}
+
 .environment h3 {
   margin: 12px 0 10px;
   font-size: 14px;
@@ -707,7 +754,8 @@ code {
   .summary-grid,
   .method-summary,
   .method-row,
-  .line-row {
+  .line-row,
+  .cache-buckets {
     grid-template-columns: 1fr;
   }
 

@@ -1,3 +1,6 @@
+use std::path::PathBuf;
+
+use apkdiff_core::cache::{CacheStatus, DecompileCacheKey};
 use apkdiff_core::decompile::{DecompileOptions, DecompilePlan, DecompileResult};
 use apkdiff_core::folder_compare::{CompareOptions, CompareResult};
 use apkdiff_core::line_diff::{LineDiffOptions, LineDiffResult};
@@ -33,6 +36,21 @@ fn compare_line_ranges(options: LineDiffOptions) -> Result<LineDiffResult, Strin
     apkdiff_core::line_diff::compare_line_ranges(&options).map_err(|error| error.to_string())
 }
 
+#[tauri::command]
+fn cache_status(root: Option<PathBuf>) -> Result<CacheStatus, String> {
+    apkdiff_core::cache::cache_status(root).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn cleanup_cache(root: Option<PathBuf>) -> Result<CacheStatus, String> {
+    apkdiff_core::cache::cleanup_cache(root).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn decompile_cache_key(apk_path: PathBuf) -> Result<DecompileCacheKey, String> {
+    apkdiff_core::cache::decompile_cache_key(&apk_path).map_err(|error| error.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -44,7 +62,10 @@ pub fn run() {
             run_decompile,
             compare_folders,
             compare_smali_files,
-            compare_line_ranges
+            compare_line_ranges,
+            cache_status,
+            cleanup_cache,
+            decompile_cache_key
         ])
         .run(tauri::generate_context!())
         .expect("failed to run ApkDiff application");
