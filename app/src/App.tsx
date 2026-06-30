@@ -531,20 +531,24 @@ export function App() {
       return;
     }
 
-    const selected = await open({
-      directory: input.kind === 'folder',
-      multiple: false,
-      title: `${sideLabel(side)} ${inputKindLabels[input.kind]} 선택`,
-      filters: input.kind === 'apk' ? [{ name: 'APK', extensions: ['apk'] }] : undefined,
-    });
-    if (typeof selected !== 'string') {
-      return;
-    }
+    try {
+      const selected = await open({
+        directory: input.kind === 'folder',
+        multiple: false,
+        title: `${sideLabel(side)} ${inputKindLabels[input.kind]} 선택`,
+        filters: input.kind === 'apk' ? [{ name: 'APK', extensions: ['apk'] }] : undefined,
+      });
+      if (typeof selected !== 'string') {
+        return;
+      }
 
-    setInputs((current) => ({
-      ...current,
-      [side]: { ...current[side], path: selected, decompiledPath: '' },
-    }));
+      setInputs((current) => ({
+        ...current,
+        [side]: { ...current[side], path: selected, decompiledPath: '' },
+      }));
+    } catch (reason) {
+      appendLogs([{ level: 'error', message: `입력 선택 실패: ${toMessage(reason)}` }]);
+    }
   }
 
   async function selectOutputRoot() {
@@ -553,13 +557,17 @@ export function App() {
       return;
     }
 
-    const selected = await open({
-      directory: true,
-      multiple: false,
-      title: '디컴파일 출력 기준 폴더 선택',
-    });
-    if (typeof selected === 'string') {
-      setOutputRoot(selected);
+    try {
+      const selected = await open({
+        directory: true,
+        multiple: false,
+        title: '디컴파일 출력 기준 폴더 선택',
+      });
+      if (typeof selected === 'string') {
+        setOutputRoot(selected);
+      }
+    } catch (reason) {
+      appendLogs([{ level: 'error', message: `출력 폴더 선택 실패: ${toMessage(reason)}` }]);
     }
   }
 
@@ -1430,5 +1438,12 @@ function isBrowserRuntime() {
 }
 
 function isTauriRuntime() {
-  return isBrowserRuntime() && '__TAURI_INTERNALS__' in window;
+  if (!isBrowserRuntime()) {
+    return false;
+  }
+  const tauriWindow = window as Window & {
+    __TAURI__?: unknown;
+    __TAURI_INTERNALS__?: unknown;
+  };
+  return Boolean(tauriWindow.__TAURI__ || tauriWindow.__TAURI_INTERNALS__);
 }

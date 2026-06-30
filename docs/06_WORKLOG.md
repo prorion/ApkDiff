@@ -60,3 +60,4 @@
 - Windows/Linux CI workflow와 릴리스 smoke checklist, known limitations, bundled tool notice를 추가했다.
 - README를 1차 사용자가 바로 실행할 수 있는 설치/실행/비교 안내로 갱신했다.
 - Milestone 7 릴리스 안정화에 대해 자체 코드 검수를 수행하고 검토 문서에 기록했다.
+- Tauri v2 capability에 dialog 권한을 추가하고, 선택 dialog 호출 실패가 로그에 표시되도록 입력/출력 선택 핸들러를 보강했다.
