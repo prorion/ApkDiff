@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 
 type ToolRole =
@@ -91,6 +92,21 @@ type CompareResult = {
   results: PathDiff[];
 };
 
+type WorkflowProgress = {
+  workflow_id: string;
+  phase: string;
+  message: string;
+  current: number | null;
+  total: number | null;
+};
+
+type RawTextFile = {
+  path: string;
+  text: string;
+  bytes: number;
+  truncated: boolean;
+};
+
 type DecompileLog = {
   level: 'info' | 'warning' | 'error';
   message: string;
@@ -178,6 +194,12 @@ type LineDiffState =
   | { state: 'loading'; signature: string }
   | { state: 'ready'; signature: string; result: LineDiffResult }
   | { state: 'error'; signature: string; message: string };
+
+type RawDiffViewerState =
+  | { state: 'closed' }
+  | { state: 'loading'; diff: PathDiff }
+  | { state: 'ready'; diff: PathDiff; left: RawTextFile | null; right: RawTextFile | null }
+  | { state: 'error'; diff: PathDiff; message: string };
 
 type LogEntry = {
   level: 'info' | 'warning' | 'error';
@@ -285,9 +307,12 @@ export function App() {
     state: 'idle',
     message: 'method를 선택하면 해당 범위의 line diff가 표시됩니다.',
   });
+  const [workflowStatus, setWorkflowStatus] = useState<WorkflowProgress | null>(null);
+  const [rawDiffViewer, setRawDiffViewer] = useState<RawDiffViewerState>({ state: 'closed' });
   const [selectedMethodSignature, setSelectedMethodSignature] = useState<string | null>(null);
   const lineDiffRequestId = useRef(0);
   const workflowRequestId = useRef(0);
+  const workflowIdRef = useRef<string | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -308,6 +333,46 @@ export function App() {
         setError(toMessage(reason));
       });
   }, []);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) {
+      return;
+    }
+
+    let disposed = false;
+    let releaseListener: (() => void) | null = null;
+    listen<WorkflowProgress>('workflow_progress', (event) => {
+      if (event.payload.workflow_id !== workflowIdRef.current) {
+        return;
+      }
+      setWorkflowStatus(event.payload);
+    }).then((release) => {
+      if (disposed) {
+        release();
+      } else {
+        releaseListener = release;
+      }
+    });
+
+    return () => {
+      disposed = true;
+      releaseListener?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (rawDiffViewer.state === 'closed') {
+      return;
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setRawDiffViewer({ state: 'closed' });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [rawDiffViewer.state]);
 
   useEffect(() => {
     savePersistedSettings({
@@ -464,12 +529,31 @@ export function App() {
     return workflowRequestId.current === requestId;
   }
 
-  function cancelWorkflow() {
+  async function cancelWorkflow() {
     if (!isRunning) {
       return;
     }
+    const workflowId = workflowIdRef.current;
     workflowRequestId.current += 1;
     setIsRunning(false);
+    setWorkflowStatus((current) =>
+      current
+        ? { ...current, phase: 'cancelled', message: '취소 요청됨: 실행 중인 단계가 정리되면 중단됩니다.' }
+        : {
+            workflow_id: workflowId ?? '',
+            phase: 'cancelled',
+            message: '취소 요청됨: 실행 중인 단계가 정리되면 중단됩니다.',
+            current: null,
+            total: null,
+          },
+    );
+    if (workflowId && isTauriRuntime()) {
+      try {
+        await invoke('cancel_workflow', { workflowId });
+      } catch (reason) {
+        appendLogs([{ level: 'warning', message: `취소 요청 전달 실패: ${toMessage(reason)}` }]);
+      }
+    }
     appendLogs([{ level: 'warning', message: '취소 요청됨: 현재 실행 결과는 화면에 반영하지 않습니다.' }]);
   }
 
@@ -581,9 +665,18 @@ export function App() {
     }
 
     const requestId = workflowRequestId.current + 1;
+    const workflowId = `workflow-${Date.now()}-${requestId}`;
     workflowRequestId.current = requestId;
+    workflowIdRef.current = workflowId;
     setIsRunning(true);
     setError(null);
+    setWorkflowStatus({
+      workflow_id: workflowId,
+      phase: 'prepare',
+      message: '비교 준비 중',
+      current: null,
+      total: null,
+    });
     setSelectedPath(null);
     setSmaliDetail({
       state: 'idle',
@@ -604,7 +697,8 @@ export function App() {
       }
 
       appendLogs([{ level: 'info', message: `폴더 비교 시작: ${leftRoot} ↔ ${rightRoot}` }]);
-      const result = await invoke<CompareResult>('compare_folders', {
+      const result = await invoke<CompareResult>('compare_folders_progress', {
+        workflowId,
         options: {
           left_root: leftRoot,
           right_root: rightRoot,
@@ -624,6 +718,13 @@ export function App() {
         return;
       }
       setCompareResult(result);
+      setWorkflowStatus({
+        workflow_id: workflowId,
+        phase: 'done',
+        message: `비교 완료: 결과 ${result.summary.total_results}개`,
+        current: result.summary.total_results,
+        total: result.summary.total_results,
+      });
       appendLogs([{ level: 'info', message: `비교 완료: 결과 ${result.summary.total_results}개` }]);
     } catch (reason) {
       if (!isWorkflowActive(requestId)) {
@@ -633,6 +734,9 @@ export function App() {
       setError(message);
       appendLogs([{ level: 'error', message }]);
     } finally {
+      if (isTauriRuntime()) {
+        invoke('finish_workflow', { workflowId }).catch(() => undefined);
+      }
       if (isWorkflowActive(requestId)) {
         setIsRunning(false);
       }
@@ -648,7 +752,16 @@ export function App() {
     const outputDir = deriveOutputDir(outputRoot, side, input.path);
     appendLogs([{ level: 'info', message: `${sideLabel(side)} APK 디컴파일 시작: ${outputDir}` }]);
 
-    const result = await invoke<DecompileResult>('run_decompile', {
+    setWorkflowStatus({
+      workflow_id: workflowIdRef.current ?? '',
+      phase: 'decompile',
+      message: `${sideLabel(side)} APK 디컴파일 중`,
+      current: side === 'left' ? 1 : 2,
+      total: 3,
+    });
+
+    const result = await invoke<DecompileResult>('run_decompile_progress', {
+      workflowId: workflowIdRef.current ?? '',
       options: {
         input_apk: input.path,
         output_dir: outputDir,
@@ -682,6 +795,32 @@ export function App() {
     }));
     appendLogs([{ level: 'info', message: `${sideLabel(side)} 디컴파일 완료: ${result.output_dir}` }]);
     return result.output_dir;
+  }
+
+  async function openRawDiff(diff: PathDiff) {
+    if (!canViewRawDiff(diff)) {
+      appendLogs([{ level: 'warning', message: 'raw 보기는 파일 항목에서만 사용할 수 있습니다.' }]);
+      return;
+    }
+    if (!isTauriRuntime()) {
+      appendLogs([{ level: 'error', message: 'raw 보기는 Tauri 앱 실행 환경에서 사용할 수 있습니다.' }]);
+      return;
+    }
+
+    setRawDiffViewer({ state: 'loading', diff });
+    try {
+      const [left, right] = await Promise.all([
+        diff.left?.kind === 'file'
+          ? invoke<RawTextFile>('read_text_file', { path: diff.left.absolute_path })
+          : Promise.resolve(null),
+        diff.right?.kind === 'file'
+          ? invoke<RawTextFile>('read_text_file', { path: diff.right.absolute_path })
+          : Promise.resolve(null),
+      ]);
+      setRawDiffViewer({ state: 'ready', diff, left, right });
+    } catch (reason) {
+      setRawDiffViewer({ state: 'error', diff, message: toMessage(reason) });
+    }
   }
 
   return (
@@ -834,6 +973,8 @@ export function App() {
         </button>
       </section>
 
+      <WorkflowStatusBar status={workflowStatus} running={isRunning} />
+
       <section className="content-grid">
         <aside className="result-list" aria-label="비교 결과">
           <div className="panel-header">
@@ -849,6 +990,7 @@ export function App() {
             results={filteredResults}
             selectedPath={selectedPath}
             onSelect={setSelectedPath}
+            onOpen={openRawDiff}
           />
         </aside>
 
@@ -859,7 +1001,7 @@ export function App() {
           </div>
           {error ? <p className="error">{error}</p> : null}
           <SummaryPanel summary={compareResult?.summary ?? null} />
-          <SelectedDiffPanel diff={selectedDiff} />
+          <SelectedDiffPanel diff={selectedDiff} onOpen={openRawDiff} />
           <SmaliDetailPanel
             detail={smaliDetail}
             lineDiff={lineDiff}
@@ -876,6 +1018,7 @@ export function App() {
           />
         </section>
       </section>
+      <RawDiffModal viewer={rawDiffViewer} onClose={() => setRawDiffViewer({ state: 'closed' })} />
     </main>
   );
 }
@@ -958,10 +1101,12 @@ function ResultList({
   results,
   selectedPath,
   onSelect,
+  onOpen,
 }: {
   results: PathDiff[];
   selectedPath: string | null;
   onSelect: (path: string) => void;
+  onOpen: (diff: PathDiff) => void;
 }) {
   if (results.length === 0) {
     return <div className="empty-state">표시할 결과가 없습니다.</div>;
@@ -975,6 +1120,7 @@ function ResultList({
           key={`${result.status}:${result.relative_path}`}
           className={selectedPath === result.relative_path ? 'result-row selected' : 'result-row'}
           onClick={() => onSelect(result.relative_path)}
+          onDoubleClick={() => onOpen(result)}
         >
           <span className={`status-dot ${result.status}`} />
           <span className="result-path">{result.relative_path}</span>
@@ -982,6 +1128,33 @@ function ResultList({
         </button>
       ))}
     </div>
+  );
+}
+
+function WorkflowStatusBar({ status, running }: { status: WorkflowProgress | null; running: boolean }) {
+  if (!status && !running) {
+    return null;
+  }
+
+  const current = status?.current ?? null;
+  const total = status?.total ?? null;
+  const hasCount = typeof current === 'number' && typeof total === 'number' && total > 0;
+  const percent = hasCount ? Math.min(100, Math.round((current / total) * 100)) : null;
+  const countText = hasCount
+    ? `${current.toLocaleString()} / ${total.toLocaleString()}`
+    : '긴 작업은 백그라운드에서 실행됩니다.';
+
+  return (
+    <section className={`workflow-status ${running ? 'running' : ''} ${status?.phase ?? 'idle'}`}>
+      <div className="spinner" aria-hidden="true" />
+      <div className="workflow-status-text">
+        <strong>{status?.message ?? '작업 준비 중'}</strong>
+        <span>{countText}</span>
+      </div>
+      <div className="workflow-progress" aria-hidden="true">
+        <span style={{ width: percent === null ? '35%' : `${percent}%` }} />
+      </div>
+    </section>
   );
 }
 
@@ -1008,10 +1181,17 @@ function SummaryItem({ label, value }: { label: string; value: number }) {
   );
 }
 
-function SelectedDiffPanel({ diff }: { diff: PathDiff | null }) {
+function SelectedDiffPanel({ diff, onOpen }: { diff: PathDiff | null; onOpen: (diff: PathDiff) => void }) {
   return (
     <section className="section-block">
-      <h2>Selected</h2>
+      <div className="section-title-row">
+        <h2>Selected</h2>
+        {diff ? (
+          <button type="button" className="secondary-action compact-action" disabled={!canViewRawDiff(diff)} onClick={() => onOpen(diff)}>
+            보기
+          </button>
+        ) : null}
+      </div>
       {diff ? (
         <div className="metadata">
           <MetadataRow label="Path" value={diff.relative_path} />
@@ -1150,6 +1330,68 @@ function LineDiffRows({ diff }: { diff: LineDiffResult }) {
         ))}
       </div>
     </div>
+  );
+}
+
+function RawDiffModal({ viewer, onClose }: { viewer: RawDiffViewerState; onClose: () => void }) {
+  if (viewer.state === 'closed') {
+    return null;
+  }
+
+  const diff = viewer.diff;
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="raw-diff-modal" role="dialog" aria-modal="true" aria-label="Raw diff 보기">
+        <header className="modal-header">
+          <div>
+            <strong>{diff.relative_path}</strong>
+            <span>{statusLabels[diff.status]} · ESC로 닫기</span>
+          </div>
+          <button type="button" className="secondary-action compact-action" onClick={onClose}>
+            닫기
+          </button>
+        </header>
+        <div className="modal-body">
+          {viewer.state === 'loading' ? <div className="modal-message">파일 읽는 중</div> : null}
+          {viewer.state === 'error' ? <p className="inline-error">{viewer.message}</p> : null}
+          {viewer.state === 'ready' ? (
+            <>
+              {viewer.left?.truncated || viewer.right?.truncated ? (
+                <p className="inline-warning">큰 파일이라 처음 {formatBytes(10 * 1024 * 1024)}까지만 표시합니다.</p>
+              ) : null}
+              <div className="raw-diff-grid">
+                <RawFilePane title="Left" file={viewer.left} />
+                <RawFilePane title="Right" file={viewer.right} />
+              </div>
+            </>
+          ) : null}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function RawFilePane({ title, file }: { title: string; file: RawTextFile | null }) {
+  const lines = file ? file.text.split(/\r?\n/) : [];
+  return (
+    <section className="raw-pane">
+      <header>
+        <strong>{title}</strong>
+        <span>{file ? `${formatBytes(file.bytes)} · ${file.path}` : '파일 없음'}</span>
+      </header>
+      {file ? (
+        <pre>
+          {lines.map((line, index) => (
+            <div className="raw-line" key={`${index}:${line}`}>
+              <span>{index + 1}</span>
+              <code>{line || ' '}</code>
+            </div>
+          ))}
+        </pre>
+      ) : (
+        <div className="empty-state">이쪽에는 파일이 없습니다.</div>
+      )}
+    </section>
   );
 }
 
@@ -1304,6 +1546,10 @@ function rangeText(left: LineRange | null, right: LineRange | null) {
   const leftText = left ? `${left.start}-${left.end}` : '-';
   const rightText = right ? `${right.start}-${right.end}` : '-';
   return `L ${leftText} / R ${rightText}`;
+}
+
+function canViewRawDiff(diff: PathDiff) {
+  return diff.left?.kind === 'file' || diff.right?.kind === 'file';
 }
 
 function formatBytes(value: number) {
