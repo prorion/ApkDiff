@@ -198,7 +198,14 @@ type LineDiffState =
 type RawDiffViewerState =
   | { state: 'closed' }
   | { state: 'loading'; diff: PathDiff }
-  | { state: 'ready'; diff: PathDiff; left: RawTextFile | null; right: RawTextFile | null }
+  | {
+      state: 'ready';
+      diff: PathDiff;
+      left: RawTextFile | null;
+      right: RawTextFile | null;
+      lineDiff: LineDiffResult | null;
+      diffMessage: string | null;
+    }
   | { state: 'error'; diff: PathDiff; message: string };
 
 type LogEntry = {
@@ -817,7 +824,25 @@ export function App() {
           ? invoke<RawTextFile>('read_text_file', { path: diff.right.absolute_path })
           : Promise.resolve(null),
       ]);
-      setRawDiffViewer({ state: 'ready', diff, left, right });
+
+      let lineDiff: LineDiffResult | null = null;
+      let diffMessage: string | null = null;
+      if (diff.left?.kind === 'file' && diff.right?.kind === 'file') {
+        try {
+          lineDiff = await invoke<LineDiffResult>('compare_line_ranges', {
+            options: {
+              left_path: diff.left.absolute_path,
+              right_path: diff.right.absolute_path,
+              left_range: null,
+              right_range: null,
+            },
+          });
+        } catch (reason) {
+          diffMessage = `line diff 계산 생략: ${toMessage(reason)}`;
+        }
+      }
+
+      setRawDiffViewer({ state: 'ready', diff, left, right, lineDiff, diffMessage });
     } catch (reason) {
       setRawDiffViewer({ state: 'error', diff, message: toMessage(reason) });
     }
@@ -1008,7 +1033,6 @@ export function App() {
             selectedMethodSignature={selectedMethodSignature}
             onMethodSelect={runLineDiff}
           />
-          <LogPanel logs={logs} />
           <DiagnosticPanel
             environment={environment}
             outputRoot={outputRoot}
@@ -1018,6 +1042,7 @@ export function App() {
           />
         </section>
       </section>
+      <LogPanel logs={logs} />
       <RawDiffModal viewer={rawDiffViewer} onClose={() => setRawDiffViewer({ state: 'closed' })} />
     </main>
   );
@@ -1132,23 +1157,21 @@ function ResultList({
 }
 
 function WorkflowStatusBar({ status, running }: { status: WorkflowProgress | null; running: boolean }) {
-  if (!status && !running) {
-    return null;
-  }
-
   const current = status?.current ?? null;
   const total = status?.total ?? null;
   const hasCount = typeof current === 'number' && typeof total === 'number' && total > 0;
   const percent = hasCount ? Math.min(100, Math.round((current / total) * 100)) : null;
   const countText = hasCount
     ? `${current.toLocaleString()} / ${total.toLocaleString()}`
-    : '긴 작업은 백그라운드에서 실행됩니다.';
+    : running
+      ? '긴 작업은 백그라운드에서 실행됩니다.'
+      : '비교 실행을 누르면 진행 상태가 표시됩니다.';
 
   return (
     <section className={`workflow-status ${running ? 'running' : ''} ${status?.phase ?? 'idle'}`}>
       <div className="spinner" aria-hidden="true" />
       <div className="workflow-status-text">
-        <strong>{status?.message ?? '작업 준비 중'}</strong>
+        <strong>{status?.message ?? '대기 중'}</strong>
         <span>{countText}</span>
       </div>
       <div className="workflow-progress" aria-hidden="true">
@@ -1359,10 +1382,12 @@ function RawDiffModal({ viewer, onClose }: { viewer: RawDiffViewerState; onClose
               {viewer.left?.truncated || viewer.right?.truncated ? (
                 <p className="inline-warning">큰 파일이라 처음 {formatBytes(10 * 1024 * 1024)}까지만 표시합니다.</p>
               ) : null}
-              <div className="raw-diff-grid">
-                <RawFilePane title="Left" file={viewer.left} />
-                <RawFilePane title="Right" file={viewer.right} />
-              </div>
+              {viewer.diffMessage ? <p className="inline-warning">{viewer.diffMessage}</p> : null}
+              <RawDiffTable
+                left={viewer.left}
+                right={viewer.right}
+                rows={rawDiffRows(viewer)}
+              />
             </>
           ) : null}
         </div>
@@ -1371,45 +1396,68 @@ function RawDiffModal({ viewer, onClose }: { viewer: RawDiffViewerState; onClose
   );
 }
 
-function RawFilePane({ title, file }: { title: string; file: RawTextFile | null }) {
-  const lines = file ? file.text.split(/\r?\n/) : [];
+function RawDiffTable({
+  left,
+  right,
+  rows,
+}: {
+  left: RawTextFile | null;
+  right: RawTextFile | null;
+  rows: LineDiffRow[];
+}) {
   return (
-    <section className="raw-pane">
-      <header>
-        <strong>{title}</strong>
-        <span>{file ? `${formatBytes(file.bytes)} · ${file.path}` : '파일 없음'}</span>
-      </header>
-      {file ? (
-        <pre>
-          {lines.map((line, index) => (
-            <div className="raw-line" key={`${index}:${line}`}>
-              <span>{index + 1}</span>
-              <code>{line || ' '}</code>
+    <section className="raw-diff-view">
+      <div className="raw-diff-header">
+        <div>
+          <strong>Left</strong>
+          <span>{left ? `${formatBytes(left.bytes)} · ${left.path}` : '파일 없음'}</span>
+        </div>
+        <div>
+          <strong>Right</strong>
+          <span>{right ? `${formatBytes(right.bytes)} · ${right.path}` : '파일 없음'}</span>
+        </div>
+      </div>
+      <div className="raw-diff-table">
+        {rows.length === 0 ? (
+          <div className="empty-state">표시할 line이 없습니다.</div>
+        ) : (
+          rows.map((row, index) => (
+            <div className={`raw-diff-row ${row.status}`} key={`${index}:${row.left_line ?? '-'}:${row.right_line ?? '-'}`}>
+              <span className="line-number">{row.left_line ?? ''}</span>
+              <code>{row.left_text ?? ''}</code>
+              <span className="line-number">{row.right_line ?? ''}</span>
+              <code>{row.right_text ?? ''}</code>
             </div>
-          ))}
-        </pre>
-      ) : (
-        <div className="empty-state">이쪽에는 파일이 없습니다.</div>
-      )}
+          ))
+        )}
+      </div>
     </section>
   );
 }
 
 function LogPanel({ logs }: { logs: LogEntry[] }) {
+  const logEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    logEndRef.current?.scrollIntoView({ block: 'end' });
+  }, [logs]);
+
   return (
-    <section className="section-block">
-      <h2>Logs</h2>
-      {logs.length === 0 ? (
-        <div className="empty-inline">로그 없음</div>
-      ) : (
-        <div className="log-list">
-          {logs.map((log, index) => (
-            <div className={`log-row ${log.level}`} key={`${index}:${log.message}`}>
-              {log.message}
-            </div>
-          ))}
-        </div>
-      )}
+    <section className="terminal-log" aria-label="실행 로그">
+      <header>
+        <strong>Logs</strong>
+        <span>{logs.length.toLocaleString()} lines</span>
+      </header>
+      <div className="terminal-output" role="log" aria-live="polite">
+        {logs.length === 0 ? <div className="terminal-line muted">로그 없음</div> : null}
+        {logs.map((log, index) => (
+          <div className={`terminal-line ${log.level}`} key={`${index}:${log.message}`}>
+            <span>{log.level}</span>
+            <code>{log.message}</code>
+          </div>
+        ))}
+        <div ref={logEndRef} />
+      </div>
     </section>
   );
 }
@@ -1550,6 +1598,33 @@ function rangeText(left: LineRange | null, right: LineRange | null) {
 
 function canViewRawDiff(diff: PathDiff) {
   return diff.left?.kind === 'file' || diff.right?.kind === 'file';
+}
+
+function rawDiffRows(viewer: Extract<RawDiffViewerState, { state: 'ready' }>): LineDiffRow[] {
+  if (viewer.lineDiff) {
+    return viewer.lineDiff.rows;
+  }
+
+  const leftLines = viewer.left ? splitRawLines(viewer.left.text) : [];
+  const rightLines = viewer.right ? splitRawLines(viewer.right.text) : [];
+  const count = Math.max(leftLines.length, rightLines.length);
+  return Array.from({ length: count }, (_, index) => {
+    const leftText = leftLines[index] ?? null;
+    const rightText = rightLines[index] ?? null;
+    const status: LineDiffStatus =
+      leftText === null ? 'added' : rightText === null ? 'deleted' : leftText === rightText ? 'equal' : 'changed';
+    return {
+      status,
+      left_line: leftText === null ? null : index + 1,
+      right_line: rightText === null ? null : index + 1,
+      left_text: leftText,
+      right_text: rightText,
+    };
+  });
+}
+
+function splitRawLines(text: string) {
+  return text.length === 0 ? [] : text.split(/\r?\n/);
 }
 
 function formatBytes(value: number) {

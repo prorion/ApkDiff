@@ -1,5 +1,7 @@
 use std::collections::HashMap;
-use std::fs;
+use std::ffi::OsStr;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::PathBuf;
 use std::sync::{
     Arc, Mutex,
@@ -15,6 +17,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 const RAW_VIEW_MAX_BYTES: usize = 10 * 1024 * 1024;
+const RAW_VIEW_SAMPLE_BYTES: usize = 8192;
 
 #[derive(Default)]
 struct WorkflowRegistry {
@@ -267,20 +270,90 @@ fn read_text_file_blocking(path: PathBuf) -> Result<RawTextFile, String> {
     if !metadata.is_file() {
         return Err(format!("파일이 아닙니다: {}", path.display()));
     }
+    if is_known_binary_extension(path.extension()) {
+        return Err(format!(
+            "binary 파일은 raw diff 보기에서 제외합니다: {}",
+            path.display()
+        ));
+    }
 
-    let bytes =
-        fs::read(&path).map_err(|error| format!("파일 읽기 실패: {}: {error}", path.display()))?;
-    let truncated = bytes.len() > RAW_VIEW_MAX_BYTES;
-    let visible_bytes = if truncated {
-        &bytes[..RAW_VIEW_MAX_BYTES]
-    } else {
-        &bytes
-    };
+    let mut file = File::open(&path)
+        .map_err(|error| format!("파일 열기 실패: {}: {error}", path.display()))?;
+    let mut sample = vec![0_u8; RAW_VIEW_SAMPLE_BYTES.min(metadata.len() as usize)];
+    let sample_len = file
+        .read(&mut sample)
+        .map_err(|error| format!("파일 sample 읽기 실패: {}: {error}", path.display()))?;
+    sample.truncate(sample_len);
+    if looks_binary(&sample) {
+        return Err(format!(
+            "binary 파일은 raw diff 보기에서 제외합니다: {}",
+            path.display()
+        ));
+    }
+
+    let mut file = File::open(&path)
+        .map_err(|error| format!("파일 열기 실패: {}: {error}", path.display()))?;
+    let read_limit = RAW_VIEW_MAX_BYTES.saturating_add(1);
+    let mut bytes = Vec::with_capacity(RAW_VIEW_MAX_BYTES.min(metadata.len() as usize));
+    file.by_ref()
+        .take(read_limit as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("파일 읽기 실패: {}: {error}", path.display()))?;
+    let truncated =
+        bytes.len() > RAW_VIEW_MAX_BYTES || metadata.len() as usize > RAW_VIEW_MAX_BYTES;
+    if bytes.len() > RAW_VIEW_MAX_BYTES {
+        bytes.truncate(RAW_VIEW_MAX_BYTES);
+    }
 
     Ok(RawTextFile {
         path,
-        text: String::from_utf8_lossy(visible_bytes).to_string(),
-        bytes: bytes.len(),
+        text: String::from_utf8_lossy(&bytes).to_string(),
+        bytes: metadata.len() as usize,
         truncated,
     })
+}
+
+fn is_known_binary_extension(extension: Option<&OsStr>) -> bool {
+    let Some(extension) = extension.and_then(OsStr::to_str) else {
+        return false;
+    };
+    matches!(
+        extension.to_ascii_lowercase().as_str(),
+        "apk"
+            | "apks"
+            | "aab"
+            | "arsc"
+            | "bin"
+            | "class"
+            | "dat"
+            | "dex"
+            | "dll"
+            | "dylib"
+            | "exe"
+            | "gif"
+            | "ico"
+            | "jar"
+            | "jpg"
+            | "jpeg"
+            | "keystore"
+            | "mp3"
+            | "mp4"
+            | "ogg"
+            | "pdf"
+            | "png"
+            | "so"
+            | "ttf"
+            | "webp"
+            | "zip"
+    )
+}
+
+fn looks_binary(bytes: &[u8]) -> bool {
+    if bytes.is_empty() {
+        return false;
+    }
+    if bytes.contains(&0) {
+        return true;
+    }
+    std::str::from_utf8(bytes).is_err()
 }
