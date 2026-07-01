@@ -63,3 +63,4 @@
 - Tauri v2 capability에 dialog 권한을 추가하고, 선택 dialog 호출 실패가 로그에 표시되도록 입력/출력 선택 핸들러를 보강했다.
 - 긴 decompile/compare command를 Tauri `spawn_blocking` 경로로 분리하고 workflow 상태바, 취소 요청, raw diff 보기 modal을 추가했다.
 - 실행 중 UI 응답성, ESC modal 닫기, read-only raw 보기 동선에 대해 자체 코드 검수를 수행했다.
+- 작업형 데스크톱 도구 톤에 맞춰 전체 UI 색상, 패널 대비, 버튼, 결과 행, modal, 상태 표시 스타일을 재정리했다.
